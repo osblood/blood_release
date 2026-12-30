@@ -21,8 +21,10 @@ Run a self-contained local Hero workspace written in [Blood](https://github.com/
 ### Option A: Debian / Ubuntu `.deb` Package
 
 ```bash
-sudo dpkg -i hero-blood-minimal_0.1.0_amd64.deb
+sudo apt install ./hero-blood-minimal_0.1.0_amd64.deb
 ```
+
+(Or `sudo dpkg -i hero-blood-minimal_0.1.0_amd64.deb && sudo apt-get install -f`.)
 
 Then launch **Hero Blood Navigator** from your desktop application menu, or run `hero-blood-launch`.
 On first launch, open `Settings` -> `AI Provider (OpenRouter)` inside `hnav` to paste and save your OpenRouter API key (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`), test the connection, and try Quick AI Prompt.

@@ -59,6 +59,8 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	install -m 0644 "$(CURDIR)/NOTICE" "$(STAGE_DEB)/opt/hero-blood/NOTICE"; \
 	install -m 0644 "$(CURDIR)/LICENSE" "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/LICENSE"; \
 	install -m 0644 "$(CURDIR)/NOTICE" "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/NOTICE"; \
+	{ cat "$(CURDIR)/LICENSE"; printf '\n---\n\n'; cat "$(CURDIR)/NOTICE"; } > "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/copyright"; \
+	chmod 0644 "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/copyright"; \
 	printf '%s\n' \
 	  '[Desktop Entry]' \
 	  'Version=1.0' \
@@ -79,7 +81,7 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	  "Priority: optional" \
 	  "Architecture: $(DEB_ARCH)" \
 	  "Installed-Size: $$INSTALLED_KB" \
-	  "Depends: libc6 (>= 2.31), curl, libwayland-client0, libxkbcommon0, libxcb1, libxcb-randr0, libharfbuzz0b, libfontconfig1, libfreetype6" \
+	  "Depends: libc6 (>= 2.31), curl, ca-certificates, libvulkan1, mesa-vulkan-drivers | vulkan-icd, screen, libwayland-client0, libxkbcommon0, libxcb1, libxcb-randr0, libharfbuzz0b, libfontconfig1, libfreetype6" \
 	  "Maintainer: Incubaid NV <opensource@ourworld.tf>" \
 	  "Description: Minimal Local Hero in Blood (OpenRouter-only)" \
 	  " Self-contained local Hero workspace written in Blood 0.0.26 with zero" \
@@ -139,6 +141,7 @@ test-e2e: ## Verify .deb, .tar.gz, extracted hnav --debug ui_check, and scripts/
 	grep -q "/opt/hero-blood/NOTICE" <<<"$$DEB_LIST"; \
 	grep -q "/usr/share/doc/$(PKG_NAME)/LICENSE" <<<"$$DEB_LIST"; \
 	grep -q "/usr/share/doc/$(PKG_NAME)/NOTICE" <<<"$$DEB_LIST"; \
+	grep -q "/usr/share/doc/$(PKG_NAME)/copyright" <<<"$$DEB_LIST"; \
 	grep -q "/usr/local/bin/hero-blood-launch" <<<"$$DEB_LIST"; \
 	grep -q "/usr/share/applications/hero-blood-navigator.desktop" <<<"$$DEB_LIST"; \
 	echo "==> Verifying .tar.gz archive listing"; \
