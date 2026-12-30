@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Zero-terminal desktop launcher for Minimal Local Hero in Blood (OpenRouter-only).
-# Loads ~/.config/hero-blood/openrouter.env if present without blocking on an empty key,
-# ensures local services are running, and launches hnav.
+# Safely parses allowlisted keys from ~/.config/hero-blood/openrouter.env as pure data,
+# ensures local services are running without exporting OpenRouter keys into them,
+# and launches hnav with OpenRouter environment variables scoped only to hnav.
 set -euo pipefail
 
 SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || realpath "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
@@ -23,22 +24,70 @@ if [ -n "$LIB_DIR" ] && [ -d "$LIB_DIR" ]; then
   export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 
-_ENV_KEY="${OPENROUTER_API_KEY:-}"
-_ENV_BASE="${OPENROUTER_BASE_URL:-}"
-_ENV_MODEL="${OPENROUTER_MODEL:-}"
-ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
-if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
-fi
-if [ -n "$_ENV_KEY" ]; then export OPENROUTER_API_KEY="$_ENV_KEY"; fi
-if [ -n "$_ENV_BASE" ]; then export OPENROUTER_BASE_URL="$_ENV_BASE"; fi
-if [ -n "$_ENV_MODEL" ]; then export OPENROUTER_MODEL="$_ENV_MODEL"; fi
+# Capture caller env values in non-exported locals, then scrub from child service env.
+_CALLER_KEY="${OPENROUTER_API_KEY:-}"
+_CALLER_BASE="${OPENROUTER_BASE_URL:-}"
+_CALLER_MODEL="${OPENROUTER_MODEL:-}"
+unset OPENROUTER_API_KEY OPENROUTER_BASE_URL OPENROUTER_MODEL
 
-export OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
-export HERO_AI_PROVIDER="openrouter"
+_FILE_KEY=""
+_FILE_MODEL=""
+ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
+
+has_unsafe_env_value() {
+  case "$1" in
+    *[\'\"\`\$\\\;\|\&\<\>\(\)\{\}\*\?\[:space:]]*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+load_openrouter_env_data() {
+  local file="$1"
+  [ -f "$file" ] || return 0
+  local line key val
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ""|\#*) continue ;;
+      *=*)
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="${key#"${key%%[![:space:]]*}"}"
+        key="${key%"${key##*[![:space:]]}"}"
+        case "$key" in
+          OPENROUTER_API_KEY)
+            if has_unsafe_env_value "$val"; then
+              echo "ERROR: unsafe characters in OPENROUTER_API_KEY in $file" >&2
+              return 1
+            fi
+            _FILE_KEY="$val"
+            ;;
+          OPENROUTER_MODEL)
+            if has_unsafe_env_value "$val"; then
+              echo "ERROR: unsafe characters in OPENROUTER_MODEL in $file" >&2
+              return 1
+            fi
+            _FILE_MODEL="$val"
+            ;;
+          *)
+            ;;
+        esac
+        ;;
+      *)
+        ;;
+    esac
+  done < "$file"
+}
+
+load_openrouter_env_data "$ENV_FILE"
+
+_OR_KEY="${_CALLER_KEY:-$_FILE_KEY}"
+_OR_MODEL="${_CALLER_MODEL:-$_FILE_MODEL}"
+if [ "${HERO_OPENROUTER_ALLOW_TEST_HTTP:-}" = "1" ] && [ -n "$_CALLER_BASE" ]; then
+  _OR_BASE="$_CALLER_BASE"
+else
+  _OR_BASE="https://openrouter.ai/api/v1"
+fi
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hero-blood"
 for svc in hfoundry hplanner hcommunicator; do
@@ -52,4 +101,15 @@ for svc in hfoundry hplanner hcommunicator; do
   fi
 done
 
-exec "$BIN_DIR/hnav" "$@"
+HNAV_ENV=(
+  "OPENROUTER_BASE_URL=$_OR_BASE"
+  "HERO_AI_PROVIDER=openrouter"
+)
+if [ -n "$_OR_KEY" ]; then
+  HNAV_ENV+=("OPENROUTER_API_KEY=$_OR_KEY")
+fi
+if [ -n "$_OR_MODEL" ]; then
+  HNAV_ENV+=("OPENROUTER_MODEL=$_OR_MODEL")
+fi
+
+exec env "${HNAV_ENV[@]}" "$BIN_DIR/hnav" "$@"

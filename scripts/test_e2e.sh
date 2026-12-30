@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# End-to-end verification of the Minimal Local Hero in Blood bundle (OpenRouter-only).
+# End-to-end verification of the Minimal Local Hero in Blood bundle (OpenRouter-only)
+# in an isolated HOME + clean PATH environment without touching host hero_proc services.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,42 +8,183 @@ RUN="$HERE/run.sh"
 BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
 HNAV_BIN="${HERO_HNAV:-$BIN_DIR/hnav}"
 LAUNCH_BIN="${HERO_LAUNCH:-$HERE/hero-blood-launch}"
-SOCK_ROOT="${PATH_SOCKETS:-$HOME/hero/var/sockets}/local"
 
-cleanup() {
-  bash "$RUN" --stop >/dev/null 2>&1 || true
-  for svc in hfoundry hplanner hcommunicator; do
-    if [ -x "$BIN_DIR/$svc" ]; then
-      "$BIN_DIR/$svc" --delete >/dev/null 2>&1 || true
+HOST_VAR="${PATH_VAR:-$HOME/hero/var}"
+HOST_SOCKETS="${PATH_SOCKETS:-$HOME/hero/var/sockets}"
+ISO_ROOT="$HOST_VAR/tmp/test_blood_release/iso"
+ISO_HOME="$ISO_ROOT/h"
+# Keep Unix socket directory path short (<108 bytes sun_path limit).
+ISO_SOCKETS="$HOST_VAR/tmp/tbr_s"
+ISO_SOCK_ROOT="$ISO_SOCKETS/local"
+CLEAN_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+UI_MCP_BIN="${BLOOD_UI_MCP:-$HOME/hero/bin/blood-ui-mcp}"
+LIB_TESTING_DIR="${BLOOD_LIB_TESTING:-$HOME/hero/code/blood_lib/testing}"
+HOST_UI_HOME="${BLOOD_UI_HOME:-$HOME/.local/blood-ui}"
+LVP_ICD=""
+LVP_LIB=""
+if [ -z "${VK_DRIVER_FILES:-}" ] && [ -f "$HOST_UI_HOME/lvp_icd.json" ]; then
+  LVP_ICD="$HOST_UI_HOME/lvp_icd.json"
+  LVP_LIB="$HOST_UI_HOME/root/usr/lib/x86_64-linux-gnu"
+fi
+
+rm -rf "$ISO_ROOT" "$ISO_SOCKETS"
+mkdir -p -m 0700 "$ISO_HOME/.screen" "$ISO_HOME/.config/hero-blood"
+mkdir -p "$ISO_SOCKETS" "$ISO_HOME/hero/var" "$ISO_HOME/.local/state/hero-blood"
+
+TEST_PIDS=()
+
+iso_run() {
+  env -i \
+    HOME="$ISO_HOME" \
+    USER="${USER:-$(id -un)}" \
+    LOGNAME="${LOGNAME:-$(id -un)}" \
+    PATH="$CLEAN_PATH" \
+    PATH_ROOT="$ISO_HOME/hero" \
+    PATH_VAR="$ISO_HOME/hero/var" \
+    PATH_SOCKETS="$ISO_SOCKETS" \
+    PATH_BIN="$BIN_DIR" \
+    HERO_BIN="$BIN_DIR" \
+    XDG_CONFIG_HOME="$ISO_HOME/.config" \
+    XDG_STATE_HOME="$ISO_HOME/.local/state" \
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" \
+    DISPLAY="${DISPLAY:-}" \
+    WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
+    DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}" \
+    VK_DRIVER_FILES="${VK_DRIVER_FILES:-}" \
+    BLOOD_UI_MCP="$UI_MCP_BIN" \
+    SCREENDIR="$ISO_HOME/.screen" \
+    "$@"
+}
+
+kill_test_processes() {
+  set +e
+  local pid exe env_dump
+  for pid in "${TEST_PIDS[@]:-}"; do
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+  for pid in /proc/[0-9]*; do
+    pid="${pid##*/}"
+    [ -O "/proc/$pid" ] && [ -r "/proc/$pid/environ" ] || continue
+    env_dump="$(cat "/proc/$pid/environ" 2>/dev/null | tr '\0' '\n')" || continue
+    if grep -Fxq "HOME=$ISO_HOME" <<<"$env_dump"; then
+      exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+      case "$exe" in
+        "$BIN_DIR"/*|*/screen|*/SCREEN)
+          kill "$pid" 2>/dev/null || true
+          ;;
+      esac
     fi
   done
 }
+
+cleanup() {
+  set +e
+  iso_run bash "$RUN" --stop >/dev/null 2>&1 || true
+  kill_test_processes
+  rm -rf "$ISO_ROOT" "$ISO_SOCKETS" \
+    "$HOST_SOCKETS/local/ui_test_minimal_hero_e2e" \
+    "$HOST_SOCKETS/local/ui_test_minimal_launch_e2e"
+}
 trap cleanup EXIT
 
-echo "1. Fail-closed check without OPENROUTER_API_KEY"
-if env -u OPENROUTER_API_KEY HERO_OPENROUTER_ENV=/nonexistent/openrouter.env bash "$RUN" --services-only >/dev/null 2>&1; then
+echo "1. Fail-closed check without OPENROUTER_API_KEY (isolated HOME, clean PATH)"
+if iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/nonexistent.env" bash "$RUN" --services-only >/dev/null 2>&1; then
   echo "FAIL: run.sh must refuse startup without OPENROUTER_API_KEY" >&2
   exit 1
 fi
 echo "   PASS: refused startup without OPENROUTER_API_KEY"
 
-echo "2. Start minimal local services via run.sh --services-only"
-HERO_OPENROUTER_ENV=/nonexistent/openrouter.env OPENROUTER_API_KEY="test-local-e2e-placeholder" bash "$RUN" --services-only
+echo "2. Safe data-only env parsing & isolated service startup (no key leakage into services)"
+cat > "$ISO_HOME/.config/hero-blood/openrouter.env" <<'EOF'
+# Data-only config test
+OPENROUTER_API_KEY=test-local-e2e-placeholder
+OPENROUTER_MODEL=anthropic/claude-sonnet-4
+OPENROUTER_BASE_URL=http://evil.invalid
+EOF
+chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
+
+iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/openrouter.env" bash "$RUN" --services-only
 sleep 1
 for s in blood_foundry blood_planner blood_communicator; do
-  test -S "$SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $SOCK_ROOT/$s/rpc_bin.sock" >&2; exit 1; }
-  echo "   PASS: live socket $SOCK_ROOT/$s/rpc_bin.sock"
+  test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock" >&2; exit 1; }
+  echo "   PASS: live isolated socket $ISO_SOCK_ROOT/$s/rpc_bin.sock"
 done
 
-echo "3. Verify hnav launches and renders cleanly via --debug ($HNAV_BIN)"
-HERO_HNAV="$HNAV_BIN" python3 - <<'PY'
+# Verify none of the isolated services were spawned from host ~/hero/bin or received OPENROUTER_API_KEY
+for svc in hfoundry hplanner hcommunicator; do
+  found_pid=""
+  for p in /proc/[0-9]*; do
+    p="${p##*/}"
+    [ -O "/proc/$p" ] && [ -r "/proc/$p/environ" ] || continue
+    env_dump="$(cat "/proc/$p/environ" 2>/dev/null | tr '\0' '\n')" || continue
+    if grep -Fxq "HOME=$ISO_HOME" <<<"$env_dump"; then
+      exe="$(readlink -f "/proc/$p/exe" 2>/dev/null || true)"
+      if [ "$exe" = "$BIN_DIR/$svc" ]; then
+        found_pid="$p"
+        if grep -Eq '^(OPENROUTER_API_KEY|OPENROUTER_MODEL)=' <<<"$env_dump"; then
+          echo "FAIL: $svc (pid $p) inherited OpenRouter env var" >&2
+          exit 1
+        fi
+      fi
+    fi
+  done
+  test -n "$found_pid" || { echo "FAIL: $svc not running from extracted bundle $BIN_DIR" >&2; exit 1; }
+  echo "   PASS: $svc (pid $found_pid) runs from $BIN_DIR with zero OpenRouter key env"
+done
+
+echo "3. Verify hnav resolves sibling binary from extracted bundle (NOT host ~/hero/bin)"
+LAUNCH_OUT="$(iso_run "$HNAV_BIN" --open-office)"
+echo "   $LAUNCH_OUT"
+OFF_PID="$(printf '%s\n' "$LAUNCH_OUT" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')"
+test -n "$OFF_PID" || { echo "FAIL: could not parse hoffice PID from: $LAUNCH_OUT" >&2; exit 1; }
+TEST_PIDS+=("$OFF_PID")
+OFF_EXE="$(readlink -f "/proc/$OFF_PID/exe" 2>/dev/null || true)"
+test "$OFF_EXE" = "$(readlink -f "$BIN_DIR/hoffice")" || {
+  echo "FAIL: hnav launched '$OFF_EXE' instead of sibling '$BIN_DIR/hoffice'" >&2
+  exit 1
+}
+echo "   PASS: hnav launched sibling $OFF_EXE"
+kill "$OFF_PID" 2>/dev/null || true
+
+echo "4. Verify extracted hnav launches and renders cleanly via --debug ($HNAV_BIN)"
+ISO_HOME="$ISO_HOME" HOST_SOCKETS="$HOST_SOCKETS" CLEAN_PATH="$CLEAN_PATH" BIN_DIR="$BIN_DIR" HNAV_BIN="$HNAV_BIN" \
+  UI_MCP_BIN="$UI_MCP_BIN" LIB_TESTING_DIR="$LIB_TESTING_DIR" LVP_ICD="$LVP_ICD" LVP_LIB="$LVP_LIB" python3 - <<'PY'
 import os, sys
-from pathlib import Path
-sys.path.insert(0, str(Path.home() / "hero/code/blood_lib/testing"))
+sys.path.insert(0, os.environ["LIB_TESTING_DIR"])
 from blood_ui import Ui
 
-hnav_bin = os.environ["HERO_HNAV"]
-ui = Ui()
+iso_home = os.environ["ISO_HOME"]
+host_sockets = os.environ["HOST_SOCKETS"]
+clean_path = os.environ["CLEAN_PATH"]
+bin_dir = os.environ["BIN_DIR"]
+hnav_bin = os.environ["HNAV_BIN"]
+vk_driver = os.environ.get("VK_DRIVER_FILES") or os.environ.get("LVP_ICD", "")
+lvp_lib = os.environ.get("LVP_LIB", "")
+before = [
+    "env", "-i",
+    f"HOME={iso_home}",
+    f"USER={os.environ.get('USER', 'pctwo')}",
+    f"LOGNAME={os.environ.get('LOGNAME', 'pctwo')}",
+    f"PATH={clean_path}",
+    f"PATH_ROOT={iso_home}/hero",
+    f"PATH_VAR={iso_home}/hero/var",
+    f"PATH_SOCKETS={host_sockets}",
+    f"PATH_BIN={bin_dir}",
+    f"HERO_BIN={bin_dir}",
+    f"XDG_CONFIG_HOME={iso_home}/.config",
+    f"XDG_STATE_HOME={iso_home}/.local/state",
+    f"XDG_RUNTIME_DIR={os.environ.get('XDG_RUNTIME_DIR', '')}",
+    f"DISPLAY={os.environ.get('DISPLAY', '')}",
+    f"WAYLAND_DISPLAY={os.environ.get('WAYLAND_DISPLAY', '')}",
+    f"DBUS_SESSION_BUS_ADDRESS={os.environ.get('DBUS_SESSION_BUS_ADDRESS', '')}",
+    f"VK_DRIVER_FILES={vk_driver}",
+    f"SCREENDIR={iso_home}/.screen",
+]
+if lvp_lib:
+    before.append(f"LD_LIBRARY_PATH={lvp_lib}")
+ui = Ui(before=before)
 win = "test_minimal_hero_e2e"
 try:
     ui("ui_start", window=win, command=[hnav_bin])
@@ -56,28 +198,40 @@ finally:
 PY
 
 if [ -x "$LAUNCH_BIN" ]; then
-  echo "4. Verify hero-blood-launch opens hnav even without openrouter.env ($LAUNCH_BIN)"
-  HERO_LAUNCH="$LAUNCH_BIN" python3 - <<'PY'
-import os, sys
-from pathlib import Path
-sys.path.insert(0, str(Path.home() / "hero/code/blood_lib/testing"))
-from blood_ui import Ui
-
-launch_bin = os.environ["HERO_LAUNCH"]
-ui = Ui()
-win = "test_minimal_launch_e2e"
-try:
-    ui("ui_start", window=win, command=["/usr/bin/env", "HERO_OPENROUTER_ENV=/nonexistent/openrouter.env", launch_bin])
-    ui("ui_wait", window=win, find="Marketplace", seconds=10)
-    chk = ui("ui_check", window=win)
-    print("   hero-blood-launch ui_check:", chk)
-    assert "no faults found" in chk, f"hero-blood-launch layout faults: {chk}"
-finally:
-    try: ui("ui_stop", window=win)
-    except Exception: pass
-PY
+  echo "5. Verify hero-blood-launch opens hnav in isolated HOME without openrouter.env ($LAUNCH_BIN)"
+  iso_run bash "$RUN" --stop >/dev/null 2>&1 || true
+  rm -f "$ISO_SOCK_ROOT"/blood_*/rpc_bin.sock
+  LAUNCH_SNAP="$ISO_ROOT/launch_settings.png"
+  iso_run \
+    VK_DRIVER_FILES="${VK_DRIVER_FILES:-$LVP_ICD}" \
+    LD_LIBRARY_PATH="$LVP_LIB" \
+    HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/nonexistent.env" \
+    "$LAUNCH_BIN" --scene settings --snap "$LAUNCH_SNAP"
+  test -s "$LAUNCH_SNAP" || { echo "FAIL: hero-blood-launch did not render settings snapshot" >&2; exit 1; }
+  echo "   PASS: hero-blood-launch rendered settings snapshot ($LAUNCH_SNAP) without openrouter.env"
+  # Verify services started by hero-blood-launch run in isolated sockets without OpenRouter keys
+  for s in blood_foundry blood_planner blood_communicator; do
+    test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock after hero-blood-launch" >&2; exit 1; }
+  done
+  for svc in hfoundry hplanner hcommunicator; do
+    for p in /proc/[0-9]*; do
+      p="${p##*/}"
+      [ -O "/proc/$p" ] && [ -r "/proc/$p/environ" ] || continue
+      env_dump="$(cat "/proc/$p/environ" 2>/dev/null | tr '\0' '\n')" || continue
+      if grep -Fxq "HOME=$ISO_HOME" <<<"$env_dump"; then
+        exe="$(readlink -f "/proc/$p/exe" 2>/dev/null || true)"
+        if [ "$exe" = "$BIN_DIR/$svc" ]; then
+          if grep -Eq '^(OPENROUTER_API_KEY|OPENROUTER_MODEL)=' <<<"$env_dump"; then
+            echo "FAIL: $svc (pid $p) started by hero-blood-launch inherited OpenRouter env var" >&2
+            exit 1
+          fi
+        fi
+      fi
+    done
+  done
+  echo "   PASS: hero-blood-launch started isolated services with zero OpenRouter key env"
 fi
 
-echo "5. Clean shutdown via run.sh --stop"
-bash "$RUN" --stop
+echo "6. Clean shutdown of isolated test services via run.sh --stop"
+iso_run bash "$RUN" --stop
 echo "PASS: Minimal Local Hero E2E green"

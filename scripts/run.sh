@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Start or stop the minimal local Hero in Blood stack (OpenRouter-only).
+# Safely parses allowlisted keys from openrouter.env as pure data without source/eval,
+# and scopes OPENROUTER_API_KEY / OPENROUTER_MODEL strictly to hnav.
 set -euo pipefail
 
 BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
@@ -17,27 +19,74 @@ if [ "${1:-}" = "--stop" ]; then
   exit 0
 fi
 
-_ENV_KEY="${OPENROUTER_API_KEY:-}"
-_ENV_BASE="${OPENROUTER_BASE_URL:-}"
-_ENV_MODEL="${OPENROUTER_MODEL:-}"
-if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
-fi
-if [ -n "$_ENV_KEY" ]; then export OPENROUTER_API_KEY="$_ENV_KEY"; fi
-if [ -n "$_ENV_BASE" ]; then export OPENROUTER_BASE_URL="$_ENV_BASE"; fi
-if [ -n "$_ENV_MODEL" ]; then export OPENROUTER_MODEL="$_ENV_MODEL"; fi
+_CALLER_KEY="${OPENROUTER_API_KEY:-}"
+_CALLER_BASE="${OPENROUTER_BASE_URL:-}"
+_CALLER_MODEL="${OPENROUTER_MODEL:-}"
+unset OPENROUTER_API_KEY OPENROUTER_BASE_URL OPENROUTER_MODEL
 
-if [ -z "${OPENROUTER_API_KEY:-}" ]; then
+_FILE_KEY=""
+_FILE_MODEL=""
+
+has_unsafe_env_value() {
+  case "$1" in
+    *[\'\"\`\$\\\;\|\&\<\>\(\)\{\}\*\?\[:space:]]*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+load_openrouter_env_data() {
+  local file="$1"
+  [ -f "$file" ] || return 0
+  local line key val
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ""|\#*) continue ;;
+      *=*)
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="${key#"${key%%[![:space:]]*}"}"
+        key="${key%"${key##*[![:space:]]}"}"
+        case "$key" in
+          OPENROUTER_API_KEY)
+            if has_unsafe_env_value "$val"; then
+              echo "ERROR: unsafe characters in OPENROUTER_API_KEY in $file" >&2
+              return 1
+            fi
+            _FILE_KEY="$val"
+            ;;
+          OPENROUTER_MODEL)
+            if has_unsafe_env_value "$val"; then
+              echo "ERROR: unsafe characters in OPENROUTER_MODEL in $file" >&2
+              return 1
+            fi
+            _FILE_MODEL="$val"
+            ;;
+          *)
+            ;;
+        esac
+        ;;
+      *)
+        ;;
+    esac
+  done < "$file"
+}
+
+load_openrouter_env_data "$ENV_FILE"
+
+_OR_KEY="${_CALLER_KEY:-$_FILE_KEY}"
+_OR_MODEL="${_CALLER_MODEL:-$_FILE_MODEL}"
+if [ "${HERO_OPENROUTER_ALLOW_TEST_HTTP:-}" = "1" ] && [ -n "$_CALLER_BASE" ]; then
+  _OR_BASE="$_CALLER_BASE"
+else
+  _OR_BASE="https://openrouter.ai/api/v1"
+fi
+
+if [ -z "$_OR_KEY" ]; then
   echo "ERROR: OPENROUTER_API_KEY is not set." >&2
   echo "Copy openrouter.env.example to $ENV_FILE and set OPENROUTER_API_KEY, or export it in your shell." >&2
   exit 1
 fi
-
-export OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
-export HERO_AI_PROVIDER="openrouter"
 
 if [ "${1:-}" = "--services-only" ]; then
   SERVICES_ONLY=1
@@ -59,4 +108,12 @@ if [ "$SERVICES_ONLY" = 1 ]; then
 fi
 
 echo "==> Launching Hero Navigator (hnav)"
-exec "$BIN_DIR/hnav" "$@"
+HNAV_ENV=(
+  "OPENROUTER_API_KEY=$_OR_KEY"
+  "OPENROUTER_BASE_URL=$_OR_BASE"
+  "HERO_AI_PROVIDER=openrouter"
+)
+if [ -n "$_OR_MODEL" ]; then
+  HNAV_ENV+=("OPENROUTER_MODEL=$_OR_MODEL")
+fi
+exec env "${HNAV_ENV[@]}" "$BIN_DIR/hnav" "$@"

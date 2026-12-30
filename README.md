@@ -1,8 +1,8 @@
 # Minimal Local Hero in Blood (OpenRouter-Only Release Packaging)
 
-> **Status:** Private staging repository `blood_code/blood_release` on Forge. Held private until approved for public GitHub release.
+> **Status:** Private staging repository `blood_code/blood_release` on Forge. Held strictly private: public GitHub distribution awaits rights-holder, license, and maintainer approval.
 
-Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.26`) on Linux (`x86_64`) or macOS (`arm64` / `x86_64`) with **zero external Hero cloud dependencies**. All AI model calls route exclusively through **OpenRouter** (`OPENROUTER_API_KEY`).
+Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.26`) on Linux (`x86_64`) or macOS (Apple Silicon `arm64` only) with **zero external Hero cloud dependencies**. All AI model calls route exclusively through **OpenRouter** (`OPENROUTER_API_KEY`).
 
 ## What Is Included
 
@@ -76,4 +76,4 @@ bash scripts/run.sh --stop
 
 ## License
 
-Licensed under the OurWorld Open Source License, Version 2.0 (`OWOSL-2.0`; see `LICENSE` and `NOTICE`).
+Licensed under the OurWorld Open Source License, Version 2.0 (`OWOSL-2.0`; see `LICENSE` and `NOTICE`). Public GitHub or third-party distribution awaits explicit license and maintainer approval.

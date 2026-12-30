@@ -38,7 +38,8 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	  "$(STAGE_DEB)/opt/hero-blood/bin" \
 	  "$(STAGE_DEB)/opt/hero-blood/lib" \
 	  "$(STAGE_DEB)/usr/local/bin" \
-	  "$(STAGE_DEB)/usr/share/applications"; \
+	  "$(STAGE_DEB)/usr/share/applications" \
+	  "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)"; \
 	for b in $(BINS); do \
 	  test -x "$(BIN_DIR)/$$b" || { echo "ERROR: missing binary $(BIN_DIR)/$$b" >&2; exit 1; }; \
 	  install -m 0755 "$(BIN_DIR)/$$b" "$(STAGE_DEB)/opt/hero-blood/bin/$$b"; \
@@ -52,6 +53,10 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	fi; \
 	install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$(STAGE_DEB)/opt/hero-blood/bin/hero-blood-launch"; \
 	ln -sf "/opt/hero-blood/bin/hero-blood-launch" "$(STAGE_DEB)/usr/local/bin/hero-blood-launch"; \
+	install -m 0644 "$(CURDIR)/LICENSE" "$(STAGE_DEB)/opt/hero-blood/LICENSE"; \
+	install -m 0644 "$(CURDIR)/NOTICE" "$(STAGE_DEB)/opt/hero-blood/NOTICE"; \
+	install -m 0644 "$(CURDIR)/LICENSE" "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/LICENSE"; \
+	install -m 0644 "$(CURDIR)/NOTICE" "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/NOTICE"; \
 	printf '%s\n' \
 	  '[Desktop Entry]' \
 	  'Version=1.0' \
@@ -122,6 +127,10 @@ test-e2e: ## Verify .deb, .tar.gz, extracted hnav --debug ui_check, and scripts/
 	dpkg-deb --info "$(DEB_FILE)"; \
 	DEB_LIST="$$(dpkg-deb --contents "$(DEB_FILE)")"; \
 	grep -q "/opt/hero-blood/bin/hnav" <<<"$$DEB_LIST"; \
+	grep -q "/opt/hero-blood/LICENSE" <<<"$$DEB_LIST"; \
+	grep -q "/opt/hero-blood/NOTICE" <<<"$$DEB_LIST"; \
+	grep -q "/usr/share/doc/$(PKG_NAME)/LICENSE" <<<"$$DEB_LIST"; \
+	grep -q "/usr/share/doc/$(PKG_NAME)/NOTICE" <<<"$$DEB_LIST"; \
 	grep -q "/usr/local/bin/hero-blood-launch" <<<"$$DEB_LIST"; \
 	grep -q "/usr/share/applications/hero-blood-navigator.desktop" <<<"$$DEB_LIST"; \
 	echo "==> Verifying .tar.gz archive listing"; \
@@ -140,7 +149,7 @@ test-e2e: ## Verify .deb, .tar.gz, extracted hnav --debug ui_check, and scripts/
 	EXTRACTED_BIN="$$TEST_DIR/$(TAR_ROOT)/bin"; \
 	test -x "$$TEST_DIR/$(TAR_ROOT)/hero-blood-launch"; \
 	echo "==> Verifying extracted hnav and hero-blood-launch --debug ui_check"; \
-	HERO_HNAV="$$EXTRACTED_BIN/hnav" HERO_LAUNCH="$$TEST_DIR/$(TAR_ROOT)/hero-blood-launch" bash "$(CURDIR)/scripts/test_e2e.sh"; \
+	HERO_BIN="$$EXTRACTED_BIN" HERO_HNAV="$$EXTRACTED_BIN/hnav" HERO_LAUNCH="$$TEST_DIR/$(TAR_ROOT)/hero-blood-launch" bash "$(CURDIR)/scripts/test_e2e.sh"; \
 	echo "PASS: blood_release package and E2E verification complete"
 
 ##@ Housekeeping
