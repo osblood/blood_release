@@ -1,8 +1,6 @@
 # Minimal Local Hero in Blood (OpenRouter-Only Release Packaging)
 
-> **Status:** Private staging repository `blood_code/blood_release` on Forge. Held strictly private: public GitHub distribution awaits rights-holder, license, and maintainer approval.
-
-Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.26`) on Linux (`x86_64`) or macOS (Apple Silicon `arm64` only) with **zero external Hero cloud dependencies**. All AI model calls route exclusively through **OpenRouter** (`OPENROUTER_API_KEY`).
+Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.28`) on Linux (`x86_64`) or macOS (Apple Silicon `arm64` only) with **zero external Hero cloud dependencies**. All cloud AI model calls route exclusively through **OpenRouter** (`OPENROUTER_API_KEY`), with an optional offline CPU Speech-to-Text (`blood_voice` / `hvoice`) mode in Hero Navigator.
 
 ## What Is Included
 
@@ -21,19 +19,21 @@ Run a self-contained local Hero workspace written in [Blood](https://github.com/
 ### Option A: Debian / Ubuntu `.deb` Package
 
 ```bash
-sudo apt install ./hero-blood-minimal_0.1.1_amd64.deb
+sudo apt install ./hero-blood-minimal_0.1.2_amd64.deb
 ```
 
-(Or `sudo dpkg -i hero-blood-minimal_0.1.1_amd64.deb && sudo apt-get install -f`.)
+(Or `sudo dpkg -i hero-blood-minimal_0.1.2_amd64.deb && sudo apt-get install -f`.)
 
 Then launch **Hero Blood Navigator** from your desktop application menu, or run `hero-blood-launch`.
 On first launch, the **Welcome to Blood OS** startup popup lets you paste and save your OpenRouter API key right away (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`). The default AI model is Qwen 4 (`qwen/qwen4-35b-a3b`), and you can switch to DeepSeek or any tool-calling model anytime in `Settings` -> `AI Provider (OpenRouter)`.
 
+In `Settings` -> `Voice Speech-to-Text (STT) Engine`, you can choose between `Auto` (uses local `blood_voice` `hvoice` on CPU when installed and falls back to OpenRouter STT), `Local (blood_voice CPU)`, or `Cloud (OpenRouter)`. OpenRouter TTS and Talk Mode work with both STT engines.
+
 ### Option B: Portable `.tar.gz` Archive
 
 ```bash
-tar -xzf hero-blood-minimal-0.1.1-linux-x86_64.tar.gz
-cd hero-blood-minimal-0.1.1-linux-x86_64
+tar -xzf hero-blood-minimal-0.1.2-linux-x86_64.tar.gz
+cd hero-blood-minimal-0.1.2-linux-x86_64
 ./hero-blood-launch
 ```
 
@@ -50,15 +50,25 @@ make check-macos-packager
 
 ## macOS Build & `.app` Package (Apple Silicon `arm64` only)
 
-On an Apple Silicon Mac, build all binaries from Forge sources and package `dist/Hero-Blood-Minimal-0.1.1-macos-arm64.zip` (and `.tar.gz`) containing `Hero Blood Minimal.app` in one command:
+On an Apple Silicon Mac, build all binaries from Forge sources and package `dist/Hero-Blood-Minimal-0.1.2-macos-arm64.zip` (and `.tar.gz`) containing `Hero Blood Minimal.app` in one command:
 
 ```bash
 bash scripts/install.sh && make package-macos
 ```
 
+## Optional Local CPU Voice STT (`blood_voice` / `hvoice`)
+
+`blood_voice` provides offline CPU speech-to-text (`hvoice`) without sending audio to the cloud. (Note: `blood_voice` currently requires macOS for building `hvoice` due to `AudioToolbox` microphone bindings; on Linux, `hnav` automatically falls back to OpenRouter STT under `STT_ENGINE=auto`.)
+
+When `hvoice` is built and installed in `~/hero/bin`, download its ~77 MB `tinyasr` model weights into `~/hero/var/voice` in one command:
+
+```bash
+make -C ~/hero/code/blood_voice models
+```
+
 ## Build from Source (Linux & macOS)
 
-1. Install Blood `0.0.26`, build the minimal local bundle from Forge sources, and install binaries to `~/hero/bin`:
+1. Install Blood `0.0.28`, build the minimal local bundle from Forge sources, and install binaries to `~/hero/bin`:
 
 ```bash
 bash scripts/install.sh
@@ -87,4 +97,4 @@ bash scripts/run.sh --stop
 
 ## License
 
-Licensed under the OurWorld Open Source License, Version 2.0 (`OWOSL-2.0`; see `LICENSE` and `NOTICE`). Public GitHub or third-party distribution awaits explicit license and maintainer approval.
+Licensed under the Apache License, Version 2.0 (`Apache-2.0`; see `LICENSE` and `NOTICE`).

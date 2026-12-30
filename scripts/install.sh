@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Minimal Local Hero in Blood (0.0.26) bootstrap & build script for Linux and macOS.
-# Installs Blood 0.0.26 + UI toolchain if missing, clones/updates the minimal repo set,
+# Minimal Local Hero in Blood (0.0.28) bootstrap & build script for Linux and macOS.
+# Installs Blood 0.0.28 + UI toolchain if missing, clones/updates the minimal repo set,
 # builds and installs binaries into ~/hero/bin. OpenRouter-only; no external Hero cloud required.
 set -euo pipefail
 
-BLOOD_VERSION="${BLOOD_VERSION:-0.0.26}"
+BLOOD_VERSION="${BLOOD_VERSION:-0.0.28}"
 REPO_BASE_URL="${REPO_BASE_URL:-https://forge.ourworld.tf/blood_code}"
 CODE_DIR="${HERO_BLOOD_CODE:-$HOME/hero/code}"
 BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"

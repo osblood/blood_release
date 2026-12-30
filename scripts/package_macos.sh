@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.1}"
+VERSION="${VERSION:-0.1.2}"
 APP_NAME="Hero Blood Minimal.app"
 BUNDLE_ID="tf.ourworld.hero.blood.minimal"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
@@ -65,7 +65,7 @@ write_info_plist() {
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSHumanReadableCopyright</key>
-  <string>OWOSL-2.0 (Incubaid NV)</string>
+  <string>Copyright 2026 Incubaid NV (Apache-2.0)</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
   <key>HeroBloodArchitectureNote</key>
