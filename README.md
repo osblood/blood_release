@@ -1,6 +1,15 @@
-# Minimal Local Hero in Blood (OpenRouter-Only Release Packaging)
+# Local Hero in Blood (Standard & Lite Release Packaging)
 
-Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.28`) on Linux (`x86_64`) or macOS (Apple Silicon `arm64` only) with **zero external Hero cloud dependencies**. All cloud AI model calls route exclusively through **OpenRouter** (`OPENROUTER_API_KEY`), with an optional offline CPU Speech-to-Text (`blood_voice` / `hvoice`) mode in Hero Navigator.
+Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.28`) on Linux (`x86_64`) or macOS (Apple Silicon `arm64` only) with **zero external Hero cloud dependencies**. All cloud AI model calls route through **OpenRouter** (`OPENROUTER_API_KEY`) or an opt-in local OpenAI-compatible server (Ollama, `llama.cpp`, vLLM, LM Studio), and pure-Blood **offline voice (STT + TTS)** works out of the box on CPU.
+
+## Release Variants (`0.1.5`)
+
+| Variant | Package | Size (approx.) | Offline Voice |
+|---|---|---|---|
+| **Standard (Default)** | `hero-blood_0.1.5_amd64.deb` / `hero-blood-0.1.5-linux-x86_64.tar.gz` | ~155 MB | Offline STT (`hvoice`, `tinyasr`) + Offline TTS (`htts`, Gradium Phonon 31M Apache-2.0) pre-bundled in `/opt/hero-blood/share/voice/` |
+| **Lite** | `hero-blood-lite_0.1.5_amd64.deb` / `hero-blood-lite-0.1.5-linux-x86_64.tar.gz` | ~55 MB | Includes `hvoice` and `htts` engines without bundled weights; uses OpenRouter cloud voice or 1-click **Download Offline Voice (~105 MB)** in `Settings -> Voice` |
+
+Both variants default to `STT_ENGINE=auto` and `TTS_ENGINE=auto` in `~/.config/hero-blood/openrouter.env`: Standard silently uses offline local CPU voice with zero cloud calls, while Lite silently uses OpenRouter cloud voice until you click download in `Settings -> Voice`.
 
 ## What Is Included
 
@@ -12,78 +21,83 @@ Run a self-contained local Hero workspace written in [Blood](https://github.com/
 | `hplanner`, `hplanner_ui` | Projects, boards, plans, and `.hflow` export/import |
 | `hcommunicator`, `hchat` | Local-first communicator service and chat UI over binary RPC |
 | `hlab`, `hlab_ui` | Local workstation and service CLI + desktop UI |
-| `hero-blood-launch` | Zero-terminal desktop launcher (loads OpenRouter env if present, starts local services, launches `hnav`) |
+| `hvoice` | Pure-Blood offline speech-to-text (`tinyasr` + Silero VAD + ALSA/AudioToolbox mic capture) |
+| `htts` | Pure-Blood offline text-to-speech (Gradium Phonon 31M Q8_0 Apache-2.0, 24 kHz WAV) |
+| `hero-blood-launch` | Zero-terminal desktop launcher (loads OpenRouter env, discovers bundled voice models, starts local services, launches `hnav`) |
 
 ## Zero-Terminal Desktop Install (Linux `x86_64`)
 
 ### Option A: Debian / Ubuntu `.deb` Package
 
+Standard (recommended, offline STT + TTS included out of the box):
+
 ```bash
-sudo apt install ./hero-blood-minimal_0.1.4_amd64.deb
+sudo apt install ./hero-blood_0.1.5_amd64.deb
 ```
 
-(Or `sudo dpkg -i hero-blood-minimal_0.1.4_amd64.deb && sudo apt-get install -f`.)
+Lite (smaller download, cloud voice or 1-click offline download in Settings):
+
+```bash
+sudo apt install ./hero-blood-lite_0.1.5_amd64.deb
+```
 
 Then launch **Hero Blood Navigator** from your desktop application menu, or run `hero-blood-launch`.
-On first launch, the **Welcome to Blood OS** startup popup lets you paste and save your OpenRouter API key right away (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`), or click **Switch to Local AI** to configure a local OpenAI-compatible server (Ollama `http://localhost:11434/v1`, `llama.cpp`, vLLM, or LM Studio). The default AI model is Qwen 4 (`qwen/qwen4-35b-a3b`), and you can switch provider or model anytime in `Settings` -> `AI Provider`.
+On first launch, the **Welcome to Blood OS** startup popup lets you paste and save your OpenRouter API key right away (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`), or click **Switch to Local AI** to configure a local OpenAI-compatible server. The default AI model is Qwen 4 (`qwen/qwen4-35b-a3b`), and you can switch provider or model anytime in `Settings` -> `AI Provider`.
 
-In `Settings` -> `Voice input`, you can choose between `Auto` (uses local `blood_voice` `hvoice` on CPU when installed and falls back to OpenRouter cloud voice), `Local (blood_voice CPU)`, or `Cloud (OpenRouter)`. Read aloud (TTS) and Talk Mode work with both voice input engines. Browser-style app tabs (`Open apps in tabs`, ON by default in `Settings`) host apps inside `hnav` alongside a continuous docked Ask AI drawer.
+In `Settings` -> `Voice`:
+- **Voice input** (`STT_ENGINE`): `Auto (Local first)` / `Local only` / `Cloud (OpenRouter)`
+- **Read aloud** (`TTS_ENGINE`): `Auto (Local first)` / `Local only` / `Cloud (OpenRouter)`
+- On Lite installs, click **Download Offline Voice (~105 MB)** to fetch `en-es-it-pt.tzf.gz`, `silero_vad.onnx.gz`, `tinylid.bin.gz`, `tinypar.tpar.gz`, and `phonon-31m-en` into `~/hero/var/voice/`.
 
 ### Option B: Portable `.tar.gz` Archive
 
 ```bash
-tar -xzf hero-blood-minimal-0.1.4-linux-x86_64.tar.gz
-cd hero-blood-minimal-0.1.4-linux-x86_64
+tar -xzf hero-blood-0.1.5-linux-x86_64.tar.gz
+cd hero-blood-0.1.5-linux-x86_64
 ./hero-blood-launch
 ```
 
 ## Build Packages & Verify
 
-Build the `.deb`, `.tar.gz`, and run the end-to-end verification suite:
+Build both Standard and Lite `.deb` and `.tar.gz` packages and run the end-to-end verification suite:
 
 ```bash
-make package-deb
-make package-tarball
+make package-linux
 make test-e2e
 make check-macos-packager
 ```
 
 ## macOS Build & `.app` Package (Apple Silicon `arm64` only)
 
-On an Apple Silicon Mac, build all binaries from Forge sources and package `dist/Hero-Blood-Minimal-0.1.4-macos-arm64.zip` (and `.tar.gz`) containing `Hero Blood Minimal.app` in one command:
+On an Apple Silicon Mac, build all binaries from Forge sources and package both `Hero-Blood-0.1.5-macos-arm64.{zip,tar.gz}` (Standard) and `Hero-Blood-Lite-0.1.5-macos-arm64.{zip,tar.gz}` (Lite):
 
 ```bash
-bash scripts/install.sh && make package-macos
-```
-
-## Optional Local CPU Voice STT (`blood_voice` / `hvoice`)
-
-`blood_voice` provides offline CPU speech-to-text (`hvoice`) without sending audio to the cloud. (Note: `blood_voice` currently requires macOS for building `hvoice` due to `AudioToolbox` microphone bindings; on Linux, `hnav` automatically falls back to OpenRouter STT under `STT_ENGINE=auto`.)
-
-When `hvoice` is built and installed in `~/hero/bin`, download its ~77 MB `tinyasr` model weights into `~/hero/var/voice` in one command:
-
-```bash
-make -C ~/hero/code/blood_voice models
+bash scripts/install.sh && make -C ~/hero/code/blood_voice models models-tts && make package-macos
 ```
 
 ## Build from Source (Linux & macOS)
 
-1. Install Blood `0.0.28`, build the minimal local bundle from Forge sources, and install binaries to `~/hero/bin`:
+1. Install Blood `0.0.28`, build all binaries from Forge sources, and install binaries to `~/hero/bin`:
 
 ```bash
 bash scripts/install.sh
 ```
 
-2. Configure your OpenRouter API key (or a local OpenAI-compatible endpoint) either directly inside Hero Navigator (`hnav` -> `Settings` -> `AI Provider`) or via the env template:
+2. Optionally download offline STT + TTS weights into `~/hero/var/voice`:
+
+```bash
+make -C ~/hero/code/blood_voice models models-tts
+```
+
+3. Configure your OpenRouter API key (or a local OpenAI-compatible endpoint) either directly inside Hero Navigator (`hnav` -> `Settings` -> `AI Provider`) or via the env template:
 
 ```bash
 mkdir -p ~/.config/hero-blood
 cp openrouter.env.example ~/.config/hero-blood/openrouter.env
 chmod 600 ~/.config/hero-blood/openrouter.env
-# Edit ~/.config/hero-blood/openrouter.env and set OPENROUTER_API_KEY
 ```
 
-3. Start the minimal local services and launch Hero Navigator:
+4. Start the local services and launch Hero Navigator:
 
 ```bash
 bash scripts/run.sh

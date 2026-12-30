@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Zero-terminal desktop launcher for Minimal Local Hero in Blood (OpenRouter-only).
+# Zero-terminal desktop launcher for Local Hero in Blood.
 # Safely parses allowlisted keys from ~/.config/hero-blood/openrouter.env as pure data,
 # ensures local services are running without exporting OpenRouter keys into them,
-# and launches hnav with OpenRouter environment variables scoped only to hnav.
+# discovers bundled offline voice models if present, and launches hnav.
 set -euo pipefail
 
 resolve_self_dir() {
@@ -22,14 +22,22 @@ if [ -x "$SELF_DIR/bin/hnav" ]; then
   BIN_DIR="$SELF_DIR/bin"
   LIB_DIR="$SELF_DIR/lib"
   FRAMEWORKS_DIR=""
+  BUNDLED_VOICE_DIR="$SELF_DIR/share/voice"
 elif [ -x "$SELF_DIR/hnav" ]; then
   BIN_DIR="$SELF_DIR"
-  LIB_DIR="$(cd "$SELF_DIR/.." && pwd)/lib"
-  FRAMEWORKS_DIR="$(cd "$SELF_DIR/.." && pwd)/Frameworks"
+  ROOT_DIR="$(cd "$SELF_DIR/.." && pwd)"
+  LIB_DIR="$ROOT_DIR/lib"
+  FRAMEWORKS_DIR="$ROOT_DIR/Frameworks"
+  if [ -d "$ROOT_DIR/Resources/voice" ]; then
+    BUNDLED_VOICE_DIR="$ROOT_DIR/Resources/voice"
+  else
+    BUNDLED_VOICE_DIR="$ROOT_DIR/share/voice"
+  fi
 else
   BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
   LIB_DIR=""
   FRAMEWORKS_DIR=""
+  BUNDLED_VOICE_DIR="/opt/hero-blood/share/voice"
 fi
 
 export PATH="$BIN_DIR:$PATH"
@@ -42,6 +50,16 @@ if [ "$(uname -s)" = "Darwin" ]; then
 else
   if [ -n "$LIB_DIR" ] && [ -d "$LIB_DIR" ]; then
     export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+fi
+
+# Discover bundled offline voice models when user ~/hero/var/voice does not already have them.
+if [ -z "${HERO_VOICE_MODELS_DIR:-}" ]; then
+  USER_VOICE_DIR="$HOME/hero/var/voice"
+  if [ ! -s "$USER_VOICE_DIR/en-es-it-pt.tzf.gz" ] && [ ! -s "$USER_VOICE_DIR/phonon-31m-en/model.q8.gguf" ]; then
+    if [ -s "$BUNDLED_VOICE_DIR/en-es-it-pt.tzf.gz" ] || [ -s "$BUNDLED_VOICE_DIR/phonon-31m-en/model.q8.gguf" ]; then
+      export HERO_VOICE_MODELS_DIR="$BUNDLED_VOICE_DIR"
+    fi
   fi
 fi
 
@@ -108,6 +126,12 @@ load_openrouter_env_data() {
               return 1
             fi
             _FILE_MODEL="$val"
+            ;;
+          STT_ENGINE|TTS_ENGINE)
+            if ! is_valid_env_value "$val"; then
+              echo "ERROR: unsafe characters in $key in $file" >&2
+              return 1
+            fi
             ;;
           *)
             ;;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end verification of the Minimal Local Hero in Blood bundle (OpenRouter-only)
+# End-to-end verification of the Local Hero in Blood bundle (Standard & Lite)
 # in an isolated HOME + isolated PATH_SOCKETS + clean PATH environment without touching host sockets or services.
 set -euo pipefail
 
@@ -8,6 +8,7 @@ RUN="$HERE/run.sh"
 BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
 HNAV_BIN="${HERO_HNAV:-$BIN_DIR/hnav}"
 LAUNCH_BIN="${HERO_LAUNCH:-$HERE/hero-blood-launch}"
+BUNDLE_MODE="${HERO_BUNDLE_MODE:-standard}"
 
 HOST_VAR="${PATH_VAR:-$HOME/hero/var}"
 HOST_SOCKETS="${PATH_SOCKETS:-$HOME/hero/var/sockets}"
@@ -130,6 +131,8 @@ cat > "$ISO_HOME/.config/hero-blood/openrouter.env" <<'EOF'
 OPENROUTER_API_KEY=test-local-e2e-placeholder
 OPENROUTER_MODEL=qwen/qwen4-35b-a3b
 OPENROUTER_BASE_URL=http://evil.invalid
+STT_ENGINE=auto
+TTS_ENGINE=auto
 EOF
 chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
 
@@ -162,7 +165,9 @@ for svc in hfoundry hplanner hcommunicator; do
   echo "   PASS: $svc (pid $found_pid) runs from $BIN_DIR with zero OpenRouter key env"
 done
 
-echo "3. Verify hnav resolves sibling binary from extracted bundle (NOT host ~/hero/bin)"
+echo "3. Verify hnav resolves sibling binary from extracted bundle (NOT host ~/hero/bin) and voice binaries exist"
+test -x "$BIN_DIR/hvoice" || { echo "FAIL: missing $BIN_DIR/hvoice" >&2; exit 1; }
+test -x "$BIN_DIR/htts" || { echo "FAIL: missing $BIN_DIR/htts" >&2; exit 1; }
 LAUNCH_OUT="$(iso_run "$HNAV_BIN" --open-office)"
 echo "   $LAUNCH_OUT"
 OFF_PID="$(printf '%s\n' "$LAUNCH_OUT" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')"
@@ -173,8 +178,20 @@ test "$OFF_EXE" = "$(readlink -f "$BIN_DIR/hoffice")" || {
   echo "FAIL: hnav launched '$OFF_EXE' instead of sibling '$BIN_DIR/hoffice'" >&2
   exit 1
 }
-echo "   PASS: hnav launched sibling $OFF_EXE"
+echo "   PASS: hnav launched sibling $OFF_EXE (and hvoice + htts present)"
 kill "$OFF_PID" 2>/dev/null || true
+
+if [ "$BUNDLE_MODE" = "standard" ] && [ -d "$(dirname "$BIN_DIR")/share/voice" ]; then
+  echo "3b. Offline TTS -> STT round-trip using bundled share/voice models (zero network)"
+  BUNDLE_VOICE="$(cd "$(dirname "$BIN_DIR")/share/voice" && pwd)"
+  TTS_WAV="$ISO_ROOT/offline_roundtrip.wav"
+  iso_run HERO_VOICE_MODELS_DIR="$BUNDLE_VOICE" "$BIN_DIR/htts" "Hello from Blood OS. Everything runs offline." -o "$TTS_WAV"
+  test -s "$TTS_WAV" || { echo "FAIL: htts produced empty WAV" >&2; exit 1; }
+  STT_OUT="$(iso_run HERO_VOICE_MODELS_DIR="$BUNDLE_VOICE" "$BIN_DIR/hvoice" --file "$TTS_WAV" --lang en --paragraphs)"
+  echo "   Transcript: $STT_OUT"
+  grep -qi "Hello from Blood OS" <<<"$STT_OUT" || { echo "FAIL: unexpected STT output: $STT_OUT" >&2; exit 1; }
+  echo "   PASS: offline htts -> hvoice round-trip succeeded"
+fi
 
 echo "4. Verify extracted hnav launches and renders cleanly via --debug in isolated sockets ($HNAV_BIN)"
 ISO_HOME="$ISO_HOME" ISO_SOCKETS="$ISO_SOCKETS" CLEAN_PATH="$CLEAN_PATH" BIN_DIR="$BIN_DIR" HNAV_BIN="$HNAV_BIN" \
@@ -193,8 +210,8 @@ lvp_lib = os.environ.get("LVP_LIB", "")
 before = [
     "env", "-i",
     f"HOME={iso_home}",
-    f"USER={os.environ.get('USER', 'pctwo')}",
-    f"LOGNAME={os.environ.get('LOGNAME', 'pctwo')}",
+    f"USER={os.environ.get('USER', 'user')}",
+    f"LOGNAME={os.environ.get('LOGNAME', 'user')}",
     f"PATH={clean_path}",
     f"PATH_ROOT={iso_home}/hero",
     f"PATH_VAR={iso_home}/hero/var",
@@ -221,11 +238,22 @@ try:
     ui("ui_wait", window=win, find="Switch to Local AI", seconds=5)
     ui("ui_click", window=win, on="Switch to Local AI")
     ui("ui_wait", window=win, find="Recommended minimum: Qwen 4 35B", seconds=5)
+    ui("ui_wait", window=win, find="Read aloud", seconds=5)
     chk = ui("ui_check", window=win)
-    print("   hnav settings custom ui_check:", chk)
+    print("   hnav settings ui_check:", chk)
     assert "no faults found" in chk, f"hnav settings layout faults: {chk}"
-    ui("ui_click", window=win, on="Marketplace")
-    ui("ui_wait", window=win, find="Marketplace", seconds=10)
+    ui("ui_click", window=win, on="Desktop")
+    ui("ui_wait", window=win, find="Open Blood Business", seconds=5)
+    chk_desk = ui("ui_check", window=win)
+    print("   hnav desktop ui_check:", chk_desk)
+    assert "no faults found" in chk_desk, f"hnav desktop layout faults: {chk_desk}"
+    ui("ui_click", window=win, on="Open Blood Business")
+    ui("ui_wait", window=win, find="Blood Business", seconds=5)
+    ui("ui_key", window=win, keys=["ctrl+/"])
+    ui("ui_wait", window=win, find="Close Ask AI drawer", seconds=5)
+    chk_tab = ui("ui_check", window=win)
+    print("   hnav tab + drawer ui_check:", chk_tab)
+    assert "no faults found" in chk_tab, f"hnav tab+drawer faults: {chk_tab}"
     assert os.path.exists(f"{iso_home}/hero/var/sockets/local/ui_{win}/rpc_bin.sock") or os.path.exists(f"{iso_sockets}/local/ui_{win}/rpc_bin.sock"), "debug socket missing from isolated sockets"
 finally:
     try: ui("ui_stop", window=win)
@@ -274,6 +302,7 @@ OPENROUTER_API_KEY=
 OPENROUTER_BASE_URL=http://localhost:11434/v1
 OPENROUTER_MODEL=qwen4-35b-a3b
 STT_ENGINE=auto
+TTS_ENGINE=auto
 EOF
 chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
 iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/openrouter.env" bash "$RUN" --services-only
@@ -307,4 +336,4 @@ test "$HOST_SOCKETS_BEFORE" = "$HOST_SOCKETS_AFTER" || {
 test ! -e "$HOST_SOCKETS/local/ui_test_minimal_hero_e2e" || { echo "FAIL: host ui_test_minimal_hero_e2e exists!" >&2; exit 1; }
 test ! -e "$HOST_SOCKETS/local/ui_test_minimal_launch_e2e" || { echo "FAIL: host ui_test_minimal_launch_e2e exists!" >&2; exit 1; }
 echo "   PASS: zero host $HOST_SOCKETS/local entries touched"
-echo "PASS: Minimal Local Hero E2E green"
+echo "PASS: Local Hero in Blood E2E green"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start or stop the minimal local Hero in Blood stack (OpenRouter-only).
+# Start or stop the local Hero in Blood stack.
 # Safely parses allowlisted keys from openrouter.env as pure data without source/eval,
 # and scopes OPENROUTER_API_KEY / OPENROUTER_MODEL strictly to hnav.
 set -euo pipefail
@@ -22,7 +22,7 @@ if [ "${1:-}" = "--stop" ]; then
       "$BIN_DIR/$svc" --stop || true
     fi
   done
-  echo "Stopped minimal local Hero services."
+  echo "Stopped local Hero services."
   exit 0
 fi
 
@@ -81,6 +81,12 @@ load_openrouter_env_data() {
               return 1
             fi
             _FILE_MODEL="$val"
+            ;;
+          STT_ENGINE|TTS_ENGINE)
+            if ! is_valid_env_value "$val"; then
+              echo "ERROR: unsafe characters in $key in $file" >&2
+              return 1
+            fi
             ;;
           *)
             ;;
@@ -144,7 +150,7 @@ for svc in "${SERVICES[@]}"; do
 done
 
 if [ "$SERVICES_ONLY" = 1 ]; then
-  echo "Minimal local Hero services started (AI_PROVIDER=$_AI_PROVIDER)."
+  echo "Local Hero services started (AI_PROVIDER=$_AI_PROVIDER)."
   exit 0
 fi
 

@@ -18,6 +18,7 @@ REPOS=(
   blood_planner
   blood_communicator
   blood_foundry
+  blood_voice
   blood_navigator
 )
 
@@ -53,10 +54,10 @@ fi
 echo "==> Building blood_oschema generator"
 make -C "$CODE_DIR/blood_oschema" generator
 
-for repo in blood_lab blood_office blood_planner blood_communicator blood_foundry blood_navigator; do
+for repo in blood_lab blood_office blood_planner blood_communicator blood_foundry blood_voice blood_navigator; do
   echo "==> Building and installing $repo"
   make -C "$CODE_DIR/$repo" build install
 done
 
-echo "==> Minimal local Hero in Blood installed in $BIN_DIR"
-ls -1 "$BIN_DIR" | grep -E '^(hnav|hlab|hoffice|hplanner|hcommunicator|hchat|hmail|hcal|hcontacts|hfoundry)' || true
+echo "==> Local Hero in Blood installed in $BIN_DIR"
+ls -1 "$BIN_DIR" | grep -E '^(hnav|hlab|hoffice|hplanner|hcommunicator|hchat|hmail|hcal|hcontacts|hfoundry|hvoice|htts)' || true

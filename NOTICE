@@ -5,3 +5,11 @@ Written by Incubaid NV, Belgium, and first published in December 2026.
 Licensed under the Apache License, Version 2.0: see LICENSE.
 
 Source: https://forge.ourworld.tf/blood_code/blood_release
+
+Bundled offline voice components (Standard release):
+- blood_voice (hvoice): pure-Blood port of tinyasr (https://github.com/dkaraush/tinyasr,
+  Apache License, Version 2.0) and Silero VAD (https://github.com/snakers4/silero-vad, MIT).
+- htts / gradium/phonon-31m-en: pure-Blood port of Phonon / xn-ptts
+  (https://github.com/gradium-ai/xn-ptts, MIT OR Apache-2.0, used under Apache-2.0)
+  with gradium/phonon-31m-en English weights (https://huggingface.co/gradium/phonon-31m-en,
+  Apache License, Version 2.0).
