@@ -96,6 +96,7 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	  "Architecture: $(DEB_ARCH)" \
 	  "Installed-Size: $$INSTALLED_KB" \
 	  "Depends: libc6 (>= 2.31), curl, ca-certificates, libvulkan1, mesa-vulkan-drivers | vulkan-icd, screen, libwayland-client0, libxkbcommon0, libxcb1, libxcb-randr0, libharfbuzz0b, libfontconfig1, libfreetype6" \
+	  "Suggests: alsa-utils | pulseaudio-utils" \
 	  "Maintainer: Incubaid NV <opensource@ourworld.tf>" \
 	  "Description: Minimal Local Hero in Blood (OpenRouter-only)" \
 	  " Self-contained local Hero workspace written in Blood 0.0.26 with zero" \
