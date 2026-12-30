@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.3}"
+VERSION="${VERSION:-0.1.4}"
 APP_NAME="Hero Blood Minimal.app"
 BUNDLE_ID="tf.ourworld.hero.blood.minimal"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"

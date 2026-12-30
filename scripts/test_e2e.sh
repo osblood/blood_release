@@ -11,11 +11,11 @@ LAUNCH_BIN="${HERO_LAUNCH:-$HERE/hero-blood-launch}"
 
 HOST_VAR="${PATH_VAR:-$HOME/hero/var}"
 HOST_SOCKETS="${PATH_SOCKETS:-$HOME/hero/var/sockets}"
-ISO_BASE="$HOST_VAR/tmp/test_blood_release"
+ISO_BASE="$HOST_VAR/tmp/test_br"
 ISO_ROOT="$ISO_BASE/iso"
-ISO_HOME="$ISO_ROOT/h"
-# Keep isolated Unix sockets strictly under ~/hero/var/tmp/test_blood_release/ (<108 byte sun_path limit).
-ISO_SOCKETS="$ISO_BASE/s"
+ISO_HOME="$ISO_BASE/h"
+# Keep isolated Unix sockets unified at $ISO_HOME/hero/var/sockets (<108 byte sun_path limit).
+ISO_SOCKETS="$ISO_HOME/hero/var/sockets"
 ISO_SOCK_ROOT="$ISO_SOCKETS/local"
 CLEAN_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 UI_MCP_BIN="${BLOOD_UI_MCP:-$HOME/hero/bin/blood-ui-mcp}"
@@ -30,9 +30,9 @@ fi
 
 HOST_SOCKETS_BEFORE="$(ls -1A "$HOST_SOCKETS/local" 2>/dev/null | LC_ALL=C sort || true)"
 
-rm -rf "$ISO_ROOT" "$ISO_SOCKETS"
+rm -rf "$ISO_BASE"
 mkdir -p -m 0700 "$ISO_HOME/.screen" "$ISO_HOME/.config/hero-blood"
-mkdir -p "$ISO_SOCK_ROOT" "$ISO_HOME/hero/var" "$ISO_HOME/.local/state/hero-blood"
+mkdir -p "$ISO_ROOT" "$ISO_SOCK_ROOT" "$ISO_HOME/.local/state/hero-blood"
 # Expose read-only hero_router session socket symlink inside ISO_SOCKETS so blood-ui-mcp --debug works without touching HOST_SOCKETS.
 if [ -S "$HOST_SOCKETS/local/hero_router/rpc_bin.sock" ]; then
   mkdir -p "$ISO_SOCK_ROOT/hero_router"
@@ -91,7 +91,7 @@ cleanup() {
   set +e
   iso_run bash "$RUN" --stop >/dev/null 2>&1 || true
   kill_test_processes
-  rm -rf "$ISO_ROOT" "$ISO_SOCKETS"
+  rm -rf "$ISO_BASE"
 }
 trap cleanup EXIT
 
@@ -213,17 +213,20 @@ before = [
 if lvp_lib:
     before.append(f"LD_LIBRARY_PATH={lvp_lib}")
 ui = Ui(before=before)
-win = "test_minimal_hero_e2e"
+win = "test_e2e"
 try:
     ui("ui_start", window=win, command=[hnav_bin])
     ui("ui_wait", window=win, find="Welcome to Blood OS", seconds=10)
     ui("ui_wait", window=win, find="Qwen 4", seconds=5)
-    ui("ui_click", window=win, on="Skip for now")
-    ui("ui_wait", window=win, find="Marketplace", seconds=10)
+    ui("ui_wait", window=win, find="Switch to Local AI", seconds=5)
+    ui("ui_click", window=win, on="Switch to Local AI")
+    ui("ui_wait", window=win, find="Recommended minimum: Qwen 4 35B", seconds=5)
     chk = ui("ui_check", window=win)
-    print("   hnav desktop ui_check:", chk)
-    assert "no faults found" in chk, f"hnav layout faults: {chk}"
-    assert os.path.exists(f"{iso_sockets}/local/ui_{win}/rpc_bin.sock"), "debug socket missing from ISO_SOCKETS"
+    print("   hnav settings custom ui_check:", chk)
+    assert "no faults found" in chk, f"hnav settings layout faults: {chk}"
+    ui("ui_click", window=win, on="Marketplace")
+    ui("ui_wait", window=win, find="Marketplace", seconds=10)
+    assert os.path.exists(f"{iso_home}/hero/var/sockets/local/ui_{win}/rpc_bin.sock") or os.path.exists(f"{iso_sockets}/local/ui_{win}/rpc_bin.sock"), "debug socket missing from isolated sockets"
 finally:
     try: ui("ui_stop", window=win)
     except Exception: pass
@@ -263,7 +266,37 @@ if [ -x "$LAUNCH_BIN" ]; then
   echo "   PASS: hero-blood-launch started isolated services with zero OpenRouter key env"
 fi
 
-echo "6. Clean shutdown of isolated test services via run.sh --stop & host socket untouched check"
+echo "6. Verify AI_PROVIDER=custom starts cleanly without OPENROUTER_API_KEY and scrubs AI_PROVIDER/OPENROUTER_* from services"
+iso_run bash "$RUN" --stop >/dev/null 2>&1 || true
+cat > "$ISO_HOME/.config/hero-blood/openrouter.env" <<'EOF'
+AI_PROVIDER=custom
+OPENROUTER_API_KEY=
+OPENROUTER_BASE_URL=http://localhost:11434/v1
+OPENROUTER_MODEL=qwen4-35b-a3b
+STT_ENGINE=auto
+EOF
+chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
+iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/openrouter.env" bash "$RUN" --services-only
+sleep 1
+for svc in hfoundry hplanner hcommunicator; do
+  for p in /proc/[0-9]*; do
+    p="${p##*/}"
+    [ -O "/proc/$p" ] && [ -r "/proc/$p/environ" ] || continue
+    env_dump="$(cat "/proc/$p/environ" 2>/dev/null | tr '\0' '\n')" || continue
+    if grep -Fxq "HOME=$ISO_HOME" <<<"$env_dump"; then
+      exe="$(readlink -f "/proc/$p/exe" 2>/dev/null || true)"
+      if [ "$exe" = "$BIN_DIR/$svc" ]; then
+        if grep -Eq '^(AI_PROVIDER|OPENROUTER_API_KEY|OPENROUTER_MODEL|OPENROUTER_BASE_URL)=' <<<"$env_dump"; then
+          echo "FAIL: $svc (pid $p) inherited AI env var" >&2
+          exit 1
+        fi
+      fi
+    fi
+  done
+done
+echo "   PASS: AI_PROVIDER=custom services started without API key and zero AI env leakage"
+
+echo "7. Clean shutdown of isolated test services via run.sh --stop & host socket untouched check"
 iso_run OPENROUTER_API_KEY=should-be-scrubbed-before-stop bash "$RUN" --stop
 
 HOST_SOCKETS_AFTER="$(ls -1A "$HOST_SOCKETS/local" 2>/dev/null | LC_ALL=C sort || true)"

@@ -9,10 +9,11 @@ ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
 SERVICES=(hfoundry hplanner hcommunicator)
 
 # Capture caller env values in non-exported locals, then scrub BEFORE all branches.
+_CALLER_PROVIDER="${AI_PROVIDER:-}"
 _CALLER_KEY="${OPENROUTER_API_KEY:-}"
 _CALLER_BASE="${OPENROUTER_BASE_URL:-}"
 _CALLER_MODEL="${OPENROUTER_MODEL:-}"
-unset OPENROUTER_API_KEY OPENROUTER_BASE_URL OPENROUTER_MODEL
+unset AI_PROVIDER OPENROUTER_API_KEY OPENROUTER_BASE_URL OPENROUTER_MODEL
 
 if [ "${1:-}" = "--stop" ]; then
   for svc in "${SERVICES[@]}"; do
@@ -25,7 +26,9 @@ if [ "${1:-}" = "--stop" ]; then
   exit 0
 fi
 
+_FILE_PROVIDER=""
 _FILE_KEY=""
+_FILE_BASE=""
 _FILE_MODEL=""
 
 is_valid_env_value() {
@@ -51,12 +54,26 @@ load_openrouter_env_data() {
         key="${key#"${key%%[![:space:]]*}"}"
         key="${key%"${key##*[![:space:]]}"}"
         case "$key" in
+          AI_PROVIDER)
+            if ! is_valid_env_value "$val"; then
+              echo "ERROR: unsafe characters in AI_PROVIDER in $file" >&2
+              return 1
+            fi
+            _FILE_PROVIDER="$val"
+            ;;
           OPENROUTER_API_KEY)
             if ! is_valid_env_value "$val"; then
               echo "ERROR: unsafe characters in OPENROUTER_API_KEY in $file" >&2
               return 1
             fi
             _FILE_KEY="$val"
+            ;;
+          OPENROUTER_BASE_URL)
+            if ! is_valid_env_value "$val"; then
+              echo "ERROR: unsafe characters in OPENROUTER_BASE_URL in $file" >&2
+              return 1
+            fi
+            _FILE_BASE="$val"
             ;;
           OPENROUTER_MODEL)
             if ! is_valid_env_value "$val"; then
@@ -75,6 +92,10 @@ load_openrouter_env_data() {
   done < "$file"
 }
 
+if ! is_valid_env_value "$_CALLER_PROVIDER"; then
+  echo "ERROR: unsafe characters in caller AI_PROVIDER" >&2
+  exit 1
+fi
 if ! is_valid_env_value "$_CALLER_KEY"; then
   echo "ERROR: unsafe characters in caller OPENROUTER_API_KEY" >&2
   exit 1
@@ -86,15 +107,23 @@ fi
 
 load_openrouter_env_data "$ENV_FILE"
 
+_AI_PROVIDER="${_CALLER_PROVIDER:-${_FILE_PROVIDER:-openrouter}}"
 _OR_KEY="${_CALLER_KEY:-$_FILE_KEY}"
 _OR_MODEL="${_CALLER_MODEL:-$_FILE_MODEL}"
-if [ "${HERO_OPENROUTER_ALLOW_TEST_HTTP:-}" = "1" ] && [ -n "$_CALLER_BASE" ]; then
+if [ "$_AI_PROVIDER" = "custom" ]; then
+  _OR_BASE="${_CALLER_BASE:-$_FILE_BASE}"
+elif [ "${HERO_OPENROUTER_ALLOW_TEST_HTTP:-}" = "1" ] && [ -n "$_CALLER_BASE" ]; then
   _OR_BASE="$_CALLER_BASE"
 else
   _OR_BASE="https://openrouter.ai/api/v1"
 fi
 
-if [ -z "$_OR_KEY" ]; then
+if [ "$_AI_PROVIDER" = "custom" ]; then
+  if [ -z "$_OR_BASE" ] || [ -z "$_OR_MODEL" ]; then
+    echo "ERROR: AI_PROVIDER=custom requires OPENROUTER_BASE_URL and OPENROUTER_MODEL." >&2
+    exit 1
+  fi
+elif [ -z "$_OR_KEY" ]; then
   echo "ERROR: OPENROUTER_API_KEY is not set." >&2
   echo "Copy openrouter.env.example to $ENV_FILE and set OPENROUTER_API_KEY, or export it in your shell." >&2
   exit 1
@@ -115,14 +144,17 @@ for svc in "${SERVICES[@]}"; do
 done
 
 if [ "$SERVICES_ONLY" = 1 ]; then
-  echo "Minimal local Hero services started (OpenRouter-only)."
+  echo "Minimal local Hero services started (AI_PROVIDER=$_AI_PROVIDER)."
   exit 0
 fi
 
 echo "==> Launching Hero Navigator (hnav)"
 # Export only after all background services are spawned; never pass secrets on argv.
-export HERO_AI_PROVIDER="openrouter"
-export OPENROUTER_BASE_URL="$_OR_BASE"
+export AI_PROVIDER="$_AI_PROVIDER"
+export HERO_AI_PROVIDER="$_AI_PROVIDER"
+if [ -n "$_OR_BASE" ]; then
+  export OPENROUTER_BASE_URL="$_OR_BASE"
+fi
 if [ -n "$_CALLER_KEY" ]; then
   export OPENROUTER_API_KEY="$_CALLER_KEY"
 fi
