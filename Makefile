@@ -22,7 +22,7 @@ TAR_FILE   := $(DIST_DIR)/$(TAR_ROOT).tar.gz
 
 BINS := hnav hoffice hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui
 
-.PHONY: help package-deb package-tarball test-e2e clean push
+.PHONY: help package-deb package-tarball package-macos check-macos-packager test-e2e clean push
 
 help: ## Show available targets
 	@echo "$(PKG_NAME) $(VERSION): Minimal Local Hero in Blood (OpenRouter-only)"
@@ -117,6 +117,12 @@ package-tarball: ## Build dist/hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
 	tar -C "$(STAGE_TAR)" -czf "$(TAR_FILE)" "$(TAR_ROOT)"; \
 	rm -rf "$(STAGE_TAR)"; \
 	ls -lh "$(TAR_FILE)"
+
+package-macos: ## Build dist/Hero-Blood-Minimal-0.1.0-macos-arm64.{zip,tar.gz} (Darwin arm64)
+	@HERO_BIN="$(BIN_DIR)" BLOOD_UI_HOME="$(UI_HOME)" VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_macos.sh"
+
+check-macos-packager: ## Dry-run macOS packager syntax, bundle layout, and Info.plist XML check
+	@VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_macos.sh" --check
 
 ##@ Verification
 test-e2e: ## Verify .deb, .tar.gz, extracted hnav --debug ui_check, and scripts/test_e2e.sh

@@ -8,6 +8,12 @@ BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
 ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
 SERVICES=(hfoundry hplanner hcommunicator)
 
+# Capture caller env values in non-exported locals, then scrub BEFORE all branches.
+_CALLER_KEY="${OPENROUTER_API_KEY:-}"
+_CALLER_BASE="${OPENROUTER_BASE_URL:-}"
+_CALLER_MODEL="${OPENROUTER_MODEL:-}"
+unset OPENROUTER_API_KEY OPENROUTER_BASE_URL OPENROUTER_MODEL
+
 if [ "${1:-}" = "--stop" ]; then
   for svc in "${SERVICES[@]}"; do
     if [ -x "$BIN_DIR/$svc" ]; then
@@ -19,19 +25,16 @@ if [ "${1:-}" = "--stop" ]; then
   exit 0
 fi
 
-_CALLER_KEY="${OPENROUTER_API_KEY:-}"
-_CALLER_BASE="${OPENROUTER_BASE_URL:-}"
-_CALLER_MODEL="${OPENROUTER_MODEL:-}"
-unset OPENROUTER_API_KEY OPENROUTER_BASE_URL OPENROUTER_MODEL
-
 _FILE_KEY=""
 _FILE_MODEL=""
 
-has_unsafe_env_value() {
-  case "$1" in
-    *[\'\"\`\$\\\;\|\&\<\>\(\)\{\}\*\?\[:space:]]*) return 0 ;;
-    *) return 1 ;;
+is_valid_env_value() {
+  local val="$1"
+  [ -z "$val" ] && return 0
+  case "$val" in
+    *$'\n'*|*$'\r'*) return 1 ;;
   esac
+  [[ "$val" =~ ^[A-Za-z0-9._:/+-]+$ ]]
 }
 
 load_openrouter_env_data() {
@@ -49,14 +52,14 @@ load_openrouter_env_data() {
         key="${key%"${key##*[![:space:]]}"}"
         case "$key" in
           OPENROUTER_API_KEY)
-            if has_unsafe_env_value "$val"; then
+            if ! is_valid_env_value "$val"; then
               echo "ERROR: unsafe characters in OPENROUTER_API_KEY in $file" >&2
               return 1
             fi
             _FILE_KEY="$val"
             ;;
           OPENROUTER_MODEL)
-            if has_unsafe_env_value "$val"; then
+            if ! is_valid_env_value "$val"; then
               echo "ERROR: unsafe characters in OPENROUTER_MODEL in $file" >&2
               return 1
             fi
@@ -71,6 +74,15 @@ load_openrouter_env_data() {
     esac
   done < "$file"
 }
+
+if ! is_valid_env_value "$_CALLER_KEY"; then
+  echo "ERROR: unsafe characters in caller OPENROUTER_API_KEY" >&2
+  exit 1
+fi
+if ! is_valid_env_value "$_CALLER_MODEL"; then
+  echo "ERROR: unsafe characters in caller OPENROUTER_MODEL" >&2
+  exit 1
+fi
 
 load_openrouter_env_data "$ENV_FILE"
 
@@ -108,12 +120,13 @@ if [ "$SERVICES_ONLY" = 1 ]; then
 fi
 
 echo "==> Launching Hero Navigator (hnav)"
-HNAV_ENV=(
-  "OPENROUTER_API_KEY=$_OR_KEY"
-  "OPENROUTER_BASE_URL=$_OR_BASE"
-  "HERO_AI_PROVIDER=openrouter"
-)
-if [ -n "$_OR_MODEL" ]; then
-  HNAV_ENV+=("OPENROUTER_MODEL=$_OR_MODEL")
+# Export only after all background services are spawned; never pass secrets on argv.
+export HERO_AI_PROVIDER="openrouter"
+export OPENROUTER_BASE_URL="$_OR_BASE"
+if [ -n "$_CALLER_KEY" ]; then
+  export OPENROUTER_API_KEY="$_CALLER_KEY"
 fi
-exec env "${HNAV_ENV[@]}" "$BIN_DIR/hnav" "$@"
+if [ -n "$_OR_MODEL" ]; then
+  export OPENROUTER_MODEL="$_OR_MODEL"
+fi
+exec "$BIN_DIR/hnav" "$@"

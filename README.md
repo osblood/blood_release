@@ -43,6 +43,15 @@ Build the `.deb`, `.tar.gz`, and run the end-to-end verification suite:
 make package-deb
 make package-tarball
 make test-e2e
+make check-macos-packager
+```
+
+## macOS Build & `.app` Package (Apple Silicon `arm64` only)
+
+On an Apple Silicon Mac, build all binaries from Forge sources and package `dist/Hero-Blood-Minimal-0.1.0-macos-arm64.zip` (and `.tar.gz`) containing `Hero Blood Minimal.app` in one command:
+
+```bash
+bash scripts/install.sh && make package-macos
 ```
 
 ## Build from Source (Linux & macOS)

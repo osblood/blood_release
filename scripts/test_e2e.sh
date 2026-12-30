@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end verification of the Minimal Local Hero in Blood bundle (OpenRouter-only)
-# in an isolated HOME + clean PATH environment without touching host hero_proc services.
+# in an isolated HOME + isolated PATH_SOCKETS + clean PATH environment without touching host sockets or services.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,10 +11,11 @@ LAUNCH_BIN="${HERO_LAUNCH:-$HERE/hero-blood-launch}"
 
 HOST_VAR="${PATH_VAR:-$HOME/hero/var}"
 HOST_SOCKETS="${PATH_SOCKETS:-$HOME/hero/var/sockets}"
-ISO_ROOT="$HOST_VAR/tmp/test_blood_release/iso"
+ISO_BASE="$HOST_VAR/tmp/test_blood_release"
+ISO_ROOT="$ISO_BASE/iso"
 ISO_HOME="$ISO_ROOT/h"
-# Keep Unix socket directory path short (<108 bytes sun_path limit).
-ISO_SOCKETS="$HOST_VAR/tmp/tbr_s"
+# Keep isolated Unix sockets strictly under ~/hero/var/tmp/test_blood_release/ (<108 byte sun_path limit).
+ISO_SOCKETS="$ISO_BASE/s"
 ISO_SOCK_ROOT="$ISO_SOCKETS/local"
 CLEAN_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 UI_MCP_BIN="${BLOOD_UI_MCP:-$HOME/hero/bin/blood-ui-mcp}"
@@ -27,9 +28,16 @@ if [ -z "${VK_DRIVER_FILES:-}" ] && [ -f "$HOST_UI_HOME/lvp_icd.json" ]; then
   LVP_LIB="$HOST_UI_HOME/root/usr/lib/x86_64-linux-gnu"
 fi
 
+HOST_SOCKETS_BEFORE="$(ls -1A "$HOST_SOCKETS/local" 2>/dev/null | LC_ALL=C sort || true)"
+
 rm -rf "$ISO_ROOT" "$ISO_SOCKETS"
 mkdir -p -m 0700 "$ISO_HOME/.screen" "$ISO_HOME/.config/hero-blood"
-mkdir -p "$ISO_SOCKETS" "$ISO_HOME/hero/var" "$ISO_HOME/.local/state/hero-blood"
+mkdir -p "$ISO_SOCK_ROOT" "$ISO_HOME/hero/var" "$ISO_HOME/.local/state/hero-blood"
+# Expose read-only hero_router session socket symlink inside ISO_SOCKETS so blood-ui-mcp --debug works without touching HOST_SOCKETS.
+if [ -S "$HOST_SOCKETS/local/hero_router/rpc_bin.sock" ]; then
+  mkdir -p "$ISO_SOCK_ROOT/hero_router"
+  ln -s "$HOST_SOCKETS/local/hero_router/rpc_bin.sock" "$ISO_SOCK_ROOT/hero_router/rpc_bin.sock"
+fi
 
 TEST_PIDS=()
 
@@ -83,9 +91,7 @@ cleanup() {
   set +e
   iso_run bash "$RUN" --stop >/dev/null 2>&1 || true
   kill_test_processes
-  rm -rf "$ISO_ROOT" "$ISO_SOCKETS" \
-    "$HOST_SOCKETS/local/ui_test_minimal_hero_e2e" \
-    "$HOST_SOCKETS/local/ui_test_minimal_launch_e2e"
+  rm -rf "$ISO_ROOT" "$ISO_SOCKETS"
 }
 trap cleanup EXIT
 
@@ -95,6 +101,28 @@ if iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/nonexistent.env" ba
   exit 1
 fi
 echo "   PASS: refused startup without OPENROUTER_API_KEY"
+
+echo "1b. Strict allowlist validation in run.sh and hero-blood-launch"
+for script_path in "$RUN" "$LAUNCH_BIN"; do
+  [ -f "$script_path" ] || continue
+  bash -c '
+    set -euo pipefail
+    eval "$(sed -n "/^is_valid_env_value()/,/^}/p" "$1")"
+    for bad in "a b" "a	b" "a;b" "a\$b" "a\"b" "a'\''b" "a\`b" $'\''a\nb'\'' $'\''a\x07b'\''; do
+      if is_valid_env_value "$bad"; then
+        echo "FAIL: $1 accepted unsafe value: $bad" >&2
+        exit 1
+      fi
+    done
+    for good in "" "sk-or-v1-abc_DEF-123" "openai/gpt-4o-mini" "anthropic/claude-sonnet-4:free" "google/gemini-2.0-flash-001+test"; do
+      if ! is_valid_env_value "$good"; then
+        echo "FAIL: $1 rejected valid value: $good" >&2
+        exit 1
+      fi
+    done
+  ' _ "$script_path"
+  echo "   PASS: strict allowlist validated for $script_path"
+done
 
 echo "2. Safe data-only env parsing & isolated service startup (no key leakage into services)"
 cat > "$ISO_HOME/.config/hero-blood/openrouter.env" <<'EOF'
@@ -123,7 +151,7 @@ for svc in hfoundry hplanner hcommunicator; do
       exe="$(readlink -f "/proc/$p/exe" 2>/dev/null || true)"
       if [ "$exe" = "$BIN_DIR/$svc" ]; then
         found_pid="$p"
-        if grep -Eq '^(OPENROUTER_API_KEY|OPENROUTER_MODEL)=' <<<"$env_dump"; then
+        if grep -Eq '^(OPENROUTER_API_KEY|OPENROUTER_MODEL|OPENROUTER_BASE_URL)=' <<<"$env_dump"; then
           echo "FAIL: $svc (pid $p) inherited OpenRouter env var" >&2
           exit 1
         fi
@@ -148,15 +176,15 @@ test "$OFF_EXE" = "$(readlink -f "$BIN_DIR/hoffice")" || {
 echo "   PASS: hnav launched sibling $OFF_EXE"
 kill "$OFF_PID" 2>/dev/null || true
 
-echo "4. Verify extracted hnav launches and renders cleanly via --debug ($HNAV_BIN)"
-ISO_HOME="$ISO_HOME" HOST_SOCKETS="$HOST_SOCKETS" CLEAN_PATH="$CLEAN_PATH" BIN_DIR="$BIN_DIR" HNAV_BIN="$HNAV_BIN" \
+echo "4. Verify extracted hnav launches and renders cleanly via --debug in isolated sockets ($HNAV_BIN)"
+ISO_HOME="$ISO_HOME" ISO_SOCKETS="$ISO_SOCKETS" CLEAN_PATH="$CLEAN_PATH" BIN_DIR="$BIN_DIR" HNAV_BIN="$HNAV_BIN" \
   UI_MCP_BIN="$UI_MCP_BIN" LIB_TESTING_DIR="$LIB_TESTING_DIR" LVP_ICD="$LVP_ICD" LVP_LIB="$LVP_LIB" python3 - <<'PY'
 import os, sys
 sys.path.insert(0, os.environ["LIB_TESTING_DIR"])
 from blood_ui import Ui
 
 iso_home = os.environ["ISO_HOME"]
-host_sockets = os.environ["HOST_SOCKETS"]
+iso_sockets = os.environ["ISO_SOCKETS"]
 clean_path = os.environ["CLEAN_PATH"]
 bin_dir = os.environ["BIN_DIR"]
 hnav_bin = os.environ["HNAV_BIN"]
@@ -170,7 +198,7 @@ before = [
     f"PATH={clean_path}",
     f"PATH_ROOT={iso_home}/hero",
     f"PATH_VAR={iso_home}/hero/var",
-    f"PATH_SOCKETS={host_sockets}",
+    f"PATH_SOCKETS={iso_sockets}",
     f"PATH_BIN={bin_dir}",
     f"HERO_BIN={bin_dir}",
     f"XDG_CONFIG_HOME={iso_home}/.config",
@@ -192,6 +220,7 @@ try:
     chk = ui("ui_check", window=win)
     print("   hnav ui_check:", chk)
     assert "no faults found" in chk, f"hnav layout faults: {chk}"
+    assert os.path.exists(f"{iso_sockets}/local/ui_{win}/rpc_bin.sock"), "debug socket missing from ISO_SOCKETS"
 finally:
     try: ui("ui_stop", window=win)
     except Exception: pass
@@ -209,7 +238,6 @@ if [ -x "$LAUNCH_BIN" ]; then
     "$LAUNCH_BIN" --scene settings --snap "$LAUNCH_SNAP"
   test -s "$LAUNCH_SNAP" || { echo "FAIL: hero-blood-launch did not render settings snapshot" >&2; exit 1; }
   echo "   PASS: hero-blood-launch rendered settings snapshot ($LAUNCH_SNAP) without openrouter.env"
-  # Verify services started by hero-blood-launch run in isolated sockets without OpenRouter keys
   for s in blood_foundry blood_planner blood_communicator; do
     test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock after hero-blood-launch" >&2; exit 1; }
   done
@@ -221,7 +249,7 @@ if [ -x "$LAUNCH_BIN" ]; then
       if grep -Fxq "HOME=$ISO_HOME" <<<"$env_dump"; then
         exe="$(readlink -f "/proc/$p/exe" 2>/dev/null || true)"
         if [ "$exe" = "$BIN_DIR/$svc" ]; then
-          if grep -Eq '^(OPENROUTER_API_KEY|OPENROUTER_MODEL)=' <<<"$env_dump"; then
+          if grep -Eq '^(OPENROUTER_API_KEY|OPENROUTER_MODEL|OPENROUTER_BASE_URL)=' <<<"$env_dump"; then
             echo "FAIL: $svc (pid $p) started by hero-blood-launch inherited OpenRouter env var" >&2
             exit 1
           fi
@@ -232,6 +260,15 @@ if [ -x "$LAUNCH_BIN" ]; then
   echo "   PASS: hero-blood-launch started isolated services with zero OpenRouter key env"
 fi
 
-echo "6. Clean shutdown of isolated test services via run.sh --stop"
-iso_run bash "$RUN" --stop
+echo "6. Clean shutdown of isolated test services via run.sh --stop & host socket untouched check"
+iso_run OPENROUTER_API_KEY=should-be-scrubbed-before-stop bash "$RUN" --stop
+
+HOST_SOCKETS_AFTER="$(ls -1A "$HOST_SOCKETS/local" 2>/dev/null | LC_ALL=C sort || true)"
+test "$HOST_SOCKETS_BEFORE" = "$HOST_SOCKETS_AFTER" || {
+  echo "FAIL: host $HOST_SOCKETS/local changed during isolated E2E!" >&2
+  exit 1
+}
+test ! -e "$HOST_SOCKETS/local/ui_test_minimal_hero_e2e" || { echo "FAIL: host ui_test_minimal_hero_e2e exists!" >&2; exit 1; }
+test ! -e "$HOST_SOCKETS/local/ui_test_minimal_launch_e2e" || { echo "FAIL: host ui_test_minimal_launch_e2e exists!" >&2; exit 1; }
+echo "   PASS: zero host $HOST_SOCKETS/local entries touched"
 echo "PASS: Minimal Local Hero E2E green"

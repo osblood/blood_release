@@ -5,23 +5,44 @@
 # and launches hnav with OpenRouter environment variables scoped only to hnav.
 set -euo pipefail
 
-SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || realpath "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
-SELF_DIR="$(cd "$(dirname "$SELF_PATH")" && pwd)"
+resolve_self_dir() {
+  local src="${BASH_SOURCE[0]}"
+  while [ -L "$src" ]; do
+    local dir
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    [[ "$src" != /* ]] && src="$dir/$src"
+  done
+  cd -P "$(dirname "$src")" && pwd
+}
+
+SELF_DIR="$(resolve_self_dir)"
 
 if [ -x "$SELF_DIR/bin/hnav" ]; then
   BIN_DIR="$SELF_DIR/bin"
   LIB_DIR="$SELF_DIR/lib"
+  FRAMEWORKS_DIR=""
 elif [ -x "$SELF_DIR/hnav" ]; then
   BIN_DIR="$SELF_DIR"
   LIB_DIR="$(cd "$SELF_DIR/.." && pwd)/lib"
+  FRAMEWORKS_DIR="$(cd "$SELF_DIR/.." && pwd)/Frameworks"
 else
   BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
   LIB_DIR=""
+  FRAMEWORKS_DIR=""
 fi
 
 export PATH="$BIN_DIR:$PATH"
-if [ -n "$LIB_DIR" ] && [ -d "$LIB_DIR" ]; then
-  export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ "$(uname -s)" = "Darwin" ]; then
+  for d in "$FRAMEWORKS_DIR" "$LIB_DIR" "${HERO_UI_HOME:-$HOME/.local/blood-ui}/wgpu/lib"; do
+    if [ -n "$d" ] && [ -d "$d" ]; then
+      export DYLD_LIBRARY_PATH="$d${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+    fi
+  done
+else
+  if [ -n "$LIB_DIR" ] && [ -d "$LIB_DIR" ]; then
+    export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
 fi
 
 # Capture caller env values in non-exported locals, then scrub from child service env.
@@ -34,11 +55,13 @@ _FILE_KEY=""
 _FILE_MODEL=""
 ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
 
-has_unsafe_env_value() {
-  case "$1" in
-    *[\'\"\`\$\\\;\|\&\<\>\(\)\{\}\*\?\[:space:]]*) return 0 ;;
-    *) return 1 ;;
+is_valid_env_value() {
+  local val="$1"
+  [ -z "$val" ] && return 0
+  case "$val" in
+    *$'\n'*|*$'\r'*) return 1 ;;
   esac
+  [[ "$val" =~ ^[A-Za-z0-9._:/+-]+$ ]]
 }
 
 load_openrouter_env_data() {
@@ -56,14 +79,14 @@ load_openrouter_env_data() {
         key="${key%"${key##*[![:space:]]}"}"
         case "$key" in
           OPENROUTER_API_KEY)
-            if has_unsafe_env_value "$val"; then
+            if ! is_valid_env_value "$val"; then
               echo "ERROR: unsafe characters in OPENROUTER_API_KEY in $file" >&2
               return 1
             fi
             _FILE_KEY="$val"
             ;;
           OPENROUTER_MODEL)
-            if has_unsafe_env_value "$val"; then
+            if ! is_valid_env_value "$val"; then
               echo "ERROR: unsafe characters in OPENROUTER_MODEL in $file" >&2
               return 1
             fi
@@ -79,9 +102,17 @@ load_openrouter_env_data() {
   done < "$file"
 }
 
+if ! is_valid_env_value "$_CALLER_KEY"; then
+  echo "ERROR: unsafe characters in caller OPENROUTER_API_KEY" >&2
+  exit 1
+fi
+if ! is_valid_env_value "$_CALLER_MODEL"; then
+  echo "ERROR: unsafe characters in caller OPENROUTER_MODEL" >&2
+  exit 1
+fi
+
 load_openrouter_env_data "$ENV_FILE"
 
-_OR_KEY="${_CALLER_KEY:-$_FILE_KEY}"
 _OR_MODEL="${_CALLER_MODEL:-$_FILE_MODEL}"
 if [ "${HERO_OPENROUTER_ALLOW_TEST_HTTP:-}" = "1" ] && [ -n "$_CALLER_BASE" ]; then
   _OR_BASE="$_CALLER_BASE"
@@ -101,15 +132,14 @@ for svc in hfoundry hplanner hcommunicator; do
   fi
 done
 
-HNAV_ENV=(
-  "OPENROUTER_BASE_URL=$_OR_BASE"
-  "HERO_AI_PROVIDER=openrouter"
-)
-if [ -n "$_OR_KEY" ]; then
-  HNAV_ENV+=("OPENROUTER_API_KEY=$_OR_KEY")
+# Export only after background services are spawned, and never pass secrets on argv.
+export HERO_AI_PROVIDER="openrouter"
+export OPENROUTER_BASE_URL="$_OR_BASE"
+if [ -n "$_CALLER_KEY" ]; then
+  export OPENROUTER_API_KEY="$_CALLER_KEY"
 fi
 if [ -n "$_OR_MODEL" ]; then
-  HNAV_ENV+=("OPENROUTER_MODEL=$_OR_MODEL")
+  export OPENROUTER_MODEL="$_OR_MODEL"
 fi
 
-exec env "${HNAV_ENV[@]}" "$BIN_DIR/hnav" "$@"
+exec "$BIN_DIR/hnav" "$@"
