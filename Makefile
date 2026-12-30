@@ -3,7 +3,7 @@
 SHELL      := /bin/bash
 
 PKG_NAME   := hero-blood-minimal
-VERSION    := 0.1.0
+VERSION    := 0.1.1
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -33,7 +33,7 @@ help: ## Show available targets
 ##@ Packaging
 package-linux: package-deb package-tarball ## Build both Linux packages (.deb and .tar.gz)
 
-package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
+package-deb: ## Build dist/hero-blood-minimal_0.1.1_amd64.deb
 	@set -euo pipefail; \
 	rm -rf "$(STAGE_DEB)"; \
 	mkdir -p "$(DIST_DIR)" "$(STAGE_DEB)/DEBIAN" \
@@ -124,7 +124,7 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	rm -rf "$(STAGE_DEB)"; \
 	ls -lh "$(DEB_FILE)"
 
-package-tarball: ## Build dist/hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
+package-tarball: ## Build dist/hero-blood-minimal-0.1.1-linux-x86_64.tar.gz
 	@set -euo pipefail; \
 	rm -rf "$(STAGE_TAR)"; \
 	mkdir -p "$(DIST_DIR)" "$(STAGE_TAR)/$(TAR_ROOT)/bin" "$(STAGE_TAR)/$(TAR_ROOT)/lib" \
@@ -154,7 +154,7 @@ package-tarball: ## Build dist/hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
 	rm -rf "$(STAGE_TAR)"; \
 	ls -lh "$(TAR_FILE)"
 
-package-macos: ## Build dist/Hero-Blood-Minimal-0.1.0-macos-arm64.{zip,tar.gz} (Darwin arm64)
+package-macos: ## Build dist/Hero-Blood-Minimal-0.1.1-macos-arm64.{zip,tar.gz} (Darwin arm64)
 	@HERO_BIN="$(BIN_DIR)" BLOOD_UI_HOME="$(UI_HOME)" VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_macos.sh"
 
 check-macos-packager: ## Dry-run macOS packager syntax, bundle layout, and Info.plist XML check

@@ -21,19 +21,19 @@ Run a self-contained local Hero workspace written in [Blood](https://github.com/
 ### Option A: Debian / Ubuntu `.deb` Package
 
 ```bash
-sudo apt install ./hero-blood-minimal_0.1.0_amd64.deb
+sudo apt install ./hero-blood-minimal_0.1.1_amd64.deb
 ```
 
-(Or `sudo dpkg -i hero-blood-minimal_0.1.0_amd64.deb && sudo apt-get install -f`.)
+(Or `sudo dpkg -i hero-blood-minimal_0.1.1_amd64.deb && sudo apt-get install -f`.)
 
 Then launch **Hero Blood Navigator** from your desktop application menu, or run `hero-blood-launch`.
-On first launch, open `Settings` -> `AI Provider (OpenRouter)` inside `hnav` to paste and save your OpenRouter API key (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`), test the connection, and try Quick AI Prompt.
+On first launch, the **Welcome to Blood OS** startup popup lets you paste and save your OpenRouter API key right away (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`). The default AI model is Qwen 4 (`qwen/qwen4-35b-a3b`), and you can switch to DeepSeek or any tool-calling model anytime in `Settings` -> `AI Provider (OpenRouter)`.
 
 ### Option B: Portable `.tar.gz` Archive
 
 ```bash
-tar -xzf hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
-cd hero-blood-minimal-0.1.0-linux-x86_64
+tar -xzf hero-blood-minimal-0.1.1-linux-x86_64.tar.gz
+cd hero-blood-minimal-0.1.1-linux-x86_64
 ./hero-blood-launch
 ```
 
@@ -50,7 +50,7 @@ make check-macos-packager
 
 ## macOS Build & `.app` Package (Apple Silicon `arm64` only)
 
-On an Apple Silicon Mac, build all binaries from Forge sources and package `dist/Hero-Blood-Minimal-0.1.0-macos-arm64.zip` (and `.tar.gz`) containing `Hero Blood Minimal.app` in one command:
+On an Apple Silicon Mac, build all binaries from Forge sources and package `dist/Hero-Blood-Minimal-0.1.1-macos-arm64.zip` (and `.tar.gz`) containing `Hero Blood Minimal.app` in one command:
 
 ```bash
 bash scripts/install.sh && make package-macos

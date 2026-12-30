@@ -114,7 +114,7 @@ for script_path in "$RUN" "$LAUNCH_BIN"; do
         exit 1
       fi
     done
-    for good in "" "sk-or-v1-abc_DEF-123" "deepseek/deepseek-v4.1-flash" "openai/gpt-4o-mini" "anthropic/claude-sonnet-4:free" "google/gemini-2.0-flash-001+test"; do
+    for good in "" "sk-or-v1-abc_DEF-123" "qwen/qwen4-35b-a3b" "deepseek/deepseek-v4.1-flash" "openai/gpt-4o-mini" "anthropic/claude-sonnet-4:free" "google/gemini-2.0-flash-001+test"; do
       if ! is_valid_env_value "$good"; then
         echo "FAIL: $1 rejected valid value: $good" >&2
         exit 1
@@ -128,7 +128,7 @@ echo "2. Safe data-only env parsing & isolated service startup (no key leakage i
 cat > "$ISO_HOME/.config/hero-blood/openrouter.env" <<'EOF'
 # Data-only config test
 OPENROUTER_API_KEY=test-local-e2e-placeholder
-OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
+OPENROUTER_MODEL=qwen/qwen4-35b-a3b
 OPENROUTER_BASE_URL=http://evil.invalid
 EOF
 chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
@@ -216,9 +216,12 @@ ui = Ui(before=before)
 win = "test_minimal_hero_e2e"
 try:
     ui("ui_start", window=win, command=[hnav_bin])
+    ui("ui_wait", window=win, find="Welcome to Blood OS", seconds=10)
+    ui("ui_wait", window=win, find="Qwen 4", seconds=5)
+    ui("ui_click", window=win, on="Skip for now")
     ui("ui_wait", window=win, find="Marketplace", seconds=10)
     chk = ui("ui_check", window=win)
-    print("   hnav ui_check:", chk)
+    print("   hnav desktop ui_check:", chk)
     assert "no faults found" in chk, f"hnav layout faults: {chk}"
     assert os.path.exists(f"{iso_sockets}/local/ui_{win}/rpc_bin.sock"), "debug socket missing from ISO_SOCKETS"
 finally:
