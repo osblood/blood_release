@@ -42,6 +42,8 @@ write_info_plist() {
   <string>Hero Blood Minimal</string>
   <key>CFBundleExecutable</key>
   <string>hero-blood-launch</string>
+  <key>CFBundleIconFile</key>
+  <string>hero-blood-navigator</string>
   <key>CFBundleIdentifier</key>
   <string>${BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -68,6 +70,8 @@ write_info_plist() {
   <string>NSApplication</string>
   <key>HeroBloodArchitectureNote</key>
   <string>Apple Silicon (arm64) only</string>
+  <key>HeroBloodIconNote</key>
+  <string>Bundled hero-blood-navigator.svg and 512x512 hero-blood-navigator.png in Contents/Resources/</string>
 </dict>
 </plist>
 EOF
@@ -82,6 +86,8 @@ stage_common_bundle() {
   install -m 0644 "$ROOT_DIR/NOTICE" "$app_dir/Contents/Resources/NOTICE"
   install -m 0644 "$ROOT_DIR/README.md" "$app_dir/Contents/Resources/README.md"
   install -m 0644 "$ROOT_DIR/openrouter.env.example" "$app_dir/Contents/Resources/openrouter.env.example"
+  install -m 0644 "$ROOT_DIR/assets/hero-blood-navigator.svg" "$app_dir/Contents/Resources/hero-blood-navigator.svg"
+  install -m 0644 "$ROOT_DIR/assets/hero-blood-navigator.png" "$app_dir/Contents/Resources/hero-blood-navigator.png"
 }
 
 validate_plist() {
@@ -93,6 +99,7 @@ with open(plist_path, "rb") as f:
     data = plistlib.load(f)
 assert data["CFBundleIdentifier"] == bundle_id, data
 assert data["CFBundleExecutable"] == "hero-blood-launch", data
+assert data["CFBundleIconFile"] == "hero-blood-navigator", data
 assert data["LSMinimumSystemVersion"] == "13.0", data
 assert data["NSHighResolutionCapable"] is True, data
 assert data["CFBundleShortVersionString"] == version, data
@@ -111,7 +118,7 @@ if [ "${1:-}" = "--check" ]; then
   stage_common_bundle "$CHECK_DIR/$APP_NAME"
   validate_plist "$CHECK_DIR/$APP_NAME/Contents/Info.plist"
   test -x "$CHECK_DIR/$APP_NAME/Contents/MacOS/hero-blood-launch"
-  for res in LICENSE NOTICE README.md openrouter.env.example; do
+  for res in LICENSE NOTICE README.md openrouter.env.example hero-blood-navigator.svg hero-blood-navigator.png; do
     test -f "$CHECK_DIR/$APP_NAME/Contents/Resources/$res"
   done
   echo "PASS: macOS packager syntax, bundle skeleton, and Info.plist XML verified"

@@ -39,8 +39,14 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	mkdir -p "$(DIST_DIR)" "$(STAGE_DEB)/DEBIAN" \
 	  "$(STAGE_DEB)/opt/hero-blood/bin" \
 	  "$(STAGE_DEB)/opt/hero-blood/lib" \
+	  "$(STAGE_DEB)/opt/hero-blood/share/icons/hicolor/scalable/apps" \
+	  "$(STAGE_DEB)/opt/hero-blood/share/icons/hicolor/256x256/apps" \
+	  "$(STAGE_DEB)/opt/hero-blood/share/icons/hicolor/512x512/apps" \
 	  "$(STAGE_DEB)/usr/local/bin" \
 	  "$(STAGE_DEB)/usr/share/applications" \
+	  "$(STAGE_DEB)/usr/share/icons/hicolor/scalable/apps" \
+	  "$(STAGE_DEB)/usr/share/icons/hicolor/256x256/apps" \
+	  "$(STAGE_DEB)/usr/share/icons/hicolor/512x512/apps" \
 	  "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)"; \
 	for b in $(BINS); do \
 	  test -x "$(BIN_DIR)/$$b" || { echo "ERROR: missing binary $(BIN_DIR)/$$b" >&2; exit 1; }; \
@@ -55,6 +61,12 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	fi; \
 	install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$(STAGE_DEB)/opt/hero-blood/bin/hero-blood-launch"; \
 	ln -sf "/opt/hero-blood/bin/hero-blood-launch" "$(STAGE_DEB)/usr/local/bin/hero-blood-launch"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$(STAGE_DEB)/usr/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$(STAGE_DEB)/usr/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$(STAGE_DEB)/usr/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$(STAGE_DEB)/opt/hero-blood/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$(STAGE_DEB)/opt/hero-blood/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$(STAGE_DEB)/opt/hero-blood/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
 	install -m 0644 "$(CURDIR)/LICENSE" "$(STAGE_DEB)/opt/hero-blood/LICENSE"; \
 	install -m 0644 "$(CURDIR)/NOTICE" "$(STAGE_DEB)/opt/hero-blood/NOTICE"; \
 	install -m 0644 "$(CURDIR)/LICENSE" "$(STAGE_DEB)/usr/share/doc/$(PKG_NAME)/LICENSE"; \
@@ -68,9 +80,11 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	  'Name=Hero Blood Navigator' \
 	  'Comment=Minimal Local Hero in Blood (OpenRouter-only)' \
 	  'Exec=/usr/local/bin/hero-blood-launch' \
+	  'Icon=hero-blood-navigator' \
 	  'Terminal=false' \
 	  'Categories=Utility;Office;Development;' \
 	  'StartupNotify=true' \
+	  'StartupWMClass=hnav' \
 	  > "$(STAGE_DEB)/usr/share/applications/hero-blood-navigator.desktop"; \
 	chmod 0644 "$(STAGE_DEB)/usr/share/applications/hero-blood-navigator.desktop"; \
 	INSTALLED_KB=$$(du -sk "$(STAGE_DEB)/opt" | awk '{print $$1}'); \
@@ -94,6 +108,17 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	  > "$(STAGE_DEB)/DEBIAN/control"; \
 	chmod 0755 "$(STAGE_DEB)/DEBIAN"; \
 	chmod 0644 "$(STAGE_DEB)/DEBIAN/control"; \
+	printf '%s\n' \
+	  '#!/bin/sh' \
+	  'set -e' \
+	  'if command -v gtk-update-icon-cache >/dev/null 2>&1; then' \
+	  '  gtk-update-icon-cache -q /usr/share/icons/hicolor || true' \
+	  'fi' \
+	  'if command -v update-desktop-database >/dev/null 2>&1; then' \
+	  '  update-desktop-database -q /usr/share/applications || true' \
+	  'fi' \
+	  > "$(STAGE_DEB)/DEBIAN/postinst"; \
+	chmod 0755 "$(STAGE_DEB)/DEBIAN/postinst"; \
 	dpkg-deb --build --root-owner-group "$(STAGE_DEB)" "$(DEB_FILE)"; \
 	rm -rf "$(STAGE_DEB)"; \
 	ls -lh "$(DEB_FILE)"
@@ -101,7 +126,10 @@ package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 package-tarball: ## Build dist/hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
 	@set -euo pipefail; \
 	rm -rf "$(STAGE_TAR)"; \
-	mkdir -p "$(DIST_DIR)" "$(STAGE_TAR)/$(TAR_ROOT)/bin" "$(STAGE_TAR)/$(TAR_ROOT)/lib"; \
+	mkdir -p "$(DIST_DIR)" "$(STAGE_TAR)/$(TAR_ROOT)/bin" "$(STAGE_TAR)/$(TAR_ROOT)/lib" \
+	  "$(STAGE_TAR)/$(TAR_ROOT)/share/icons/hicolor/scalable/apps" \
+	  "$(STAGE_TAR)/$(TAR_ROOT)/share/icons/hicolor/256x256/apps" \
+	  "$(STAGE_TAR)/$(TAR_ROOT)/share/icons/hicolor/512x512/apps"; \
 	for b in $(BINS); do \
 	  test -x "$(BIN_DIR)/$$b" || { echo "ERROR: missing binary $(BIN_DIR)/$$b" >&2; exit 1; }; \
 	  install -m 0755 "$(BIN_DIR)/$$b" "$(STAGE_TAR)/$(TAR_ROOT)/bin/$$b"; \
@@ -114,6 +142,9 @@ package-tarball: ## Build dist/hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
 	fi; \
 	install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$(STAGE_TAR)/$(TAR_ROOT)/hero-blood-launch"; \
 	install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$(STAGE_TAR)/$(TAR_ROOT)/bin/hero-blood-launch"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$(STAGE_TAR)/$(TAR_ROOT)/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$(STAGE_TAR)/$(TAR_ROOT)/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
+	install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$(STAGE_TAR)/$(TAR_ROOT)/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
 	install -m 0644 "$(CURDIR)/README.md" "$(STAGE_TAR)/$(TAR_ROOT)/README.md"; \
 	install -m 0644 "$(CURDIR)/LICENSE" "$(STAGE_TAR)/$(TAR_ROOT)/LICENSE"; \
 	install -m 0644 "$(CURDIR)/NOTICE" "$(STAGE_TAR)/$(TAR_ROOT)/NOTICE"; \
@@ -144,10 +175,19 @@ test-e2e: ## Verify .deb, .tar.gz, extracted hnav --debug ui_check, and scripts/
 	grep -q "/usr/share/doc/$(PKG_NAME)/copyright" <<<"$$DEB_LIST"; \
 	grep -q "/usr/local/bin/hero-blood-launch" <<<"$$DEB_LIST"; \
 	grep -q "/usr/share/applications/hero-blood-navigator.desktop" <<<"$$DEB_LIST"; \
+	grep -q "/usr/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg" <<<"$$DEB_LIST"; \
+	grep -q "/usr/share/icons/hicolor/256x256/apps/hero-blood-navigator.png" <<<"$$DEB_LIST"; \
+	grep -q "/usr/share/icons/hicolor/512x512/apps/hero-blood-navigator.png" <<<"$$DEB_LIST"; \
+	DESKTOP_TXT="$$(dpkg-deb --fsys-tarfile "$(DEB_FILE)" | tar -xO ./usr/share/applications/hero-blood-navigator.desktop)"; \
+	grep -Fxq "Name=Hero Blood Navigator" <<<"$$DESKTOP_TXT"; \
+	grep -Fxq "Icon=hero-blood-navigator" <<<"$$DESKTOP_TXT"; \
+	grep -Fxq "StartupWMClass=hnav" <<<"$$DESKTOP_TXT"; \
 	echo "==> Verifying .tar.gz archive listing"; \
 	TAR_LIST="$$(tar -tzf "$(TAR_FILE)")"; \
 	grep -q "$(TAR_ROOT)/hero-blood-launch" <<<"$$TAR_LIST"; \
 	grep -q "$(TAR_ROOT)/bin/hnav" <<<"$$TAR_LIST"; \
+	grep -q "$(TAR_ROOT)/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg" <<<"$$TAR_LIST"; \
+	grep -q "$(TAR_ROOT)/share/icons/hicolor/256x256/apps/hero-blood-navigator.png" <<<"$$TAR_LIST"; \
 	grep -q "$(TAR_ROOT)/README.md" <<<"$$TAR_LIST"; \
 	grep -q "$(TAR_ROOT)/LICENSE" <<<"$$TAR_LIST"; \
 	grep -q "$(TAR_ROOT)/NOTICE" <<<"$$TAR_LIST"; \
