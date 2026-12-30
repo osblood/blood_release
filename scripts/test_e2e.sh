@@ -114,7 +114,7 @@ for script_path in "$RUN" "$LAUNCH_BIN"; do
         exit 1
       fi
     done
-    for good in "" "sk-or-v1-abc_DEF-123" "openai/gpt-4o-mini" "anthropic/claude-sonnet-4:free" "google/gemini-2.0-flash-001+test"; do
+    for good in "" "sk-or-v1-abc_DEF-123" "deepseek/deepseek-v4.1-flash" "openai/gpt-4o-mini" "anthropic/claude-sonnet-4:free" "google/gemini-2.0-flash-001+test"; do
       if ! is_valid_env_value "$good"; then
         echo "FAIL: $1 rejected valid value: $good" >&2
         exit 1
@@ -128,7 +128,7 @@ echo "2. Safe data-only env parsing & isolated service startup (no key leakage i
 cat > "$ISO_HOME/.config/hero-blood/openrouter.env" <<'EOF'
 # Data-only config test
 OPENROUTER_API_KEY=test-local-e2e-placeholder
-OPENROUTER_MODEL=anthropic/claude-sonnet-4
+OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
 OPENROUTER_BASE_URL=http://evil.invalid
 EOF
 chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
