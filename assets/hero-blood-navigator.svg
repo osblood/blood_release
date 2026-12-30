@@ -1,47 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1A1C24"/>
-      <stop offset="100%" stop-color="#0E0F14"/>
-    </linearGradient>
-    <radialGradient id="redGlow" cx="50%" cy="46%" r="52%">
-      <stop offset="0%" stop-color="#DC2626" stop-opacity="0.28"/>
+    <radialGradient id="redGlow" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#DC2626" stop-opacity="0.18"/>
       <stop offset="100%" stop-color="#DC2626" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="bloodRed" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F87171"/>
-      <stop offset="45%" stop-color="#DC2626"/>
-      <stop offset="100%" stop-color="#991B1B"/>
-    </linearGradient>
-    <linearGradient id="needleLight" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#FECACA"/>
+    <linearGradient id="bloodCrimson" x1="136" y1="106" x2="376" y2="406" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="55%" stop-color="#DC2626"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
     </linearGradient>
   </defs>
 
-  <!-- Rounded dark app badge -->
-  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bgGrad)" stroke="#2C303D" stroke-width="6"/>
+  <!-- Dark obsidian rounded badge with subtle Blood crimson border -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="#121216" stroke="#DC2626" stroke-opacity="0.65" stroke-width="6"/>
   <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#redGlow)"/>
 
-  <!-- Subtle compass bezel -->
-  <circle cx="256" cy="256" r="172" fill="none" stroke="#2D3140" stroke-width="6"/>
-  <!-- Cardinal ticks -->
-  <rect x="251" y="64" width="10" height="24" rx="5" fill="#DC2626"/>
-  <rect x="251" y="424" width="10" height="24" rx="5" fill="#4B5164"/>
-  <rect x="64" y="251" width="24" height="10" rx="5" fill="#4B5164"/>
-  <rect x="424" y="251" width="24" height="10" rx="5" fill="#4B5164"/>
-
-  <!-- Geometric Blood Navigator "H" pillars -->
-  <path d="M144 136 C144 127.163 151.163 120 160 120 H194 C202.837 120 210 127.163 210 136 V376 C210 384.837 202.837 392 194 392 H160 C151.163 392 144 384.837 144 376 Z" fill="url(#bloodRed)"/>
-  <path d="M302 136 C302 127.163 309.163 120 318 120 H352 C360.837 120 368 127.163 368 136 V376 C368 384.837 360.837 392 352 392 H318 C309.163 392 302 384.837 302 376 Z" fill="url(#bloodRed)"/>
-
-  <!-- Navigator bridge bar -->
-  <rect x="196" y="232" width="120" height="48" rx="10" fill="url(#bloodRed)"/>
-
-  <!-- Crisp compass needle diamond centered on the H crossbar -->
-  <polygon points="256,162 292,256 256,256" fill="url(#needleLight)"/>
-  <polygon points="256,162 220,256 256,256" fill="#FCA5A5"/>
-  <polygon points="256,350 292,256 256,256" fill="#7F1D1D"/>
-  <polygon points="256,350 220,256 256,256" fill="#991B1B"/>
-  <circle cx="256" cy="256" r="14" fill="#131419" stroke="#FFFFFF" stroke-width="5"/>
+  <!-- Official 3-bar Hero lowercase h mark in Blood crimson -->
+  <g transform="translate(256 256) scale(15) translate(-8 -10)" fill="url(#bloodCrimson)">
+    <path d="M0 20V2a2 2 0 0 1 2-2h2v20z"/>
+    <path d="M6 7h4v7H6z"/>
+    <path d="M12 20V7h2a2 2 0 0 1 2 2v11z"/>
+  </g>
 </svg>
