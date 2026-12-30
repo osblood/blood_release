@@ -22,7 +22,7 @@ TAR_FILE   := $(DIST_DIR)/$(TAR_ROOT).tar.gz
 
 BINS := hnav hoffice hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui
 
-.PHONY: help package-deb package-tarball package-macos check-macos-packager test-e2e clean push
+.PHONY: help package-linux package-deb package-tarball package-macos check-macos-packager test-e2e clean push
 
 help: ## Show available targets
 	@echo "$(PKG_NAME) $(VERSION): Minimal Local Hero in Blood (OpenRouter-only)"
@@ -31,6 +31,8 @@ help: ## Show available targets
 	  /^[a-z][a-z0-9-]*:.*## / {printf "  make %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ##@ Packaging
+package-linux: package-deb package-tarball ## Build both Linux packages (.deb and .tar.gz)
+
 package-deb: ## Build dist/hero-blood-minimal_0.1.0_amd64.deb
 	@set -euo pipefail; \
 	rm -rf "$(STAGE_DEB)"; \
