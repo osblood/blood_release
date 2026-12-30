@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Zero-terminal desktop launcher for Minimal Local Hero in Blood (OpenRouter-only).
+# Loads ~/.config/hero-blood/openrouter.env if present without blocking on an empty key,
+# ensures local services are running, and launches hnav.
+set -euo pipefail
+
+SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || realpath "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+SELF_DIR="$(cd "$(dirname "$SELF_PATH")" && pwd)"
+
+if [ -x "$SELF_DIR/bin/hnav" ]; then
+  BIN_DIR="$SELF_DIR/bin"
+  LIB_DIR="$SELF_DIR/lib"
+elif [ -x "$SELF_DIR/hnav" ]; then
+  BIN_DIR="$SELF_DIR"
+  LIB_DIR="$(cd "$SELF_DIR/.." && pwd)/lib"
+else
+  BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
+  LIB_DIR=""
+fi
+
+export PATH="$BIN_DIR:$PATH"
+if [ -n "$LIB_DIR" ] && [ -d "$LIB_DIR" ]; then
+  export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
+_ENV_KEY="${OPENROUTER_API_KEY:-}"
+_ENV_BASE="${OPENROUTER_BASE_URL:-}"
+_ENV_MODEL="${OPENROUTER_MODEL:-}"
+ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
+if [ -f "$ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+fi
+if [ -n "$_ENV_KEY" ]; then export OPENROUTER_API_KEY="$_ENV_KEY"; fi
+if [ -n "$_ENV_BASE" ]; then export OPENROUTER_BASE_URL="$_ENV_BASE"; fi
+if [ -n "$_ENV_MODEL" ]; then export OPENROUTER_MODEL="$_ENV_MODEL"; fi
+
+export OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
+export HERO_AI_PROVIDER="openrouter"
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hero-blood"
+for svc in hfoundry hplanner hcommunicator; do
+  if [ -x "$BIN_DIR/$svc" ]; then
+    if ! "$BIN_DIR/$svc" --status >/dev/null 2>&1; then
+      if ! "$BIN_DIR/$svc" --start >/dev/null 2>&1; then
+        mkdir -p "$STATE_DIR"
+        nohup "$BIN_DIR/$svc" --server >> "$STATE_DIR/$svc.log" 2>&1 < /dev/null &
+      fi
+    fi
+  fi
+done
+
+exec "$BIN_DIR/hnav" "$@"

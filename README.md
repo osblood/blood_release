@@ -1,0 +1,79 @@
+# Minimal Local Hero in Blood (OpenRouter-Only Release Packaging)
+
+> **Status:** Private staging repository `blood_code/blood_release` on Forge. Held private until approved for public GitHub release.
+
+Run a self-contained local Hero workspace written in [Blood](https://github.com/anomalyco/blood) (`0.0.26`) on Linux (`x86_64`) or macOS (`arm64` / `x86_64`) with **zero external Hero cloud dependencies**. All AI model calls route exclusively through **OpenRouter** (`OPENROUTER_API_KEY`).
+
+## What Is Included
+
+| Binary | Role |
+|---|---|
+| `hnav` | Hero Navigator native GPU desktop shell |
+| `hoffice` | Native Office suite with lossless directory-based `.hflow` export/import |
+| `hfoundry`, `hfoundry_ui` | Local SQLite-backed Hero Foundry repository server and UI |
+| `hplanner`, `hplanner_ui` | Projects, boards, plans, and `.hflow` export/import |
+| `hcommunicator`, `hchat` | Local-first communicator service and chat UI over binary RPC |
+| `hlab`, `hlab_ui` | Local workstation and service CLI + desktop UI |
+| `hero-blood-launch` | Zero-terminal desktop launcher (loads OpenRouter env if present, starts local services, launches `hnav`) |
+
+## Zero-Terminal Desktop Install (Linux `x86_64`)
+
+### Option A: Debian / Ubuntu `.deb` Package
+
+```bash
+sudo dpkg -i hero-blood-minimal_0.1.0_amd64.deb
+```
+
+Then launch **Hero Blood Navigator** from your desktop application menu, or run `hero-blood-launch`.
+On first launch, open `Settings` -> `AI Provider (OpenRouter)` inside `hnav` to paste and save your OpenRouter API key (stored locally with `chmod 600` in `~/.config/hero-blood/openrouter.env`), test the connection, and try Quick AI Prompt.
+
+### Option B: Portable `.tar.gz` Archive
+
+```bash
+tar -xzf hero-blood-minimal-0.1.0-linux-x86_64.tar.gz
+cd hero-blood-minimal-0.1.0-linux-x86_64
+./hero-blood-launch
+```
+
+## Build Packages & Verify
+
+Build the `.deb`, `.tar.gz`, and run the end-to-end verification suite:
+
+```bash
+make package-deb
+make package-tarball
+make test-e2e
+```
+
+## Build from Source (Linux & macOS)
+
+1. Install Blood `0.0.26`, build the minimal local bundle from Forge sources, and install binaries to `~/hero/bin`:
+
+```bash
+bash scripts/install.sh
+```
+
+2. Configure your OpenRouter API key either directly inside Hero Navigator (`hnav` -> `Settings` -> `AI Provider (OpenRouter)`) or via the env template:
+
+```bash
+mkdir -p ~/.config/hero-blood
+cp openrouter.env.example ~/.config/hero-blood/openrouter.env
+chmod 600 ~/.config/hero-blood/openrouter.env
+# Edit ~/.config/hero-blood/openrouter.env and set OPENROUTER_API_KEY
+```
+
+3. Start the minimal local services and launch Hero Navigator:
+
+```bash
+bash scripts/run.sh
+```
+
+To stop local services cleanly:
+
+```bash
+bash scripts/run.sh --stop
+```
+
+## License
+
+Licensed under the OurWorld Open Source License, Version 2.0 (`OWOSL-2.0`; see `LICENSE` and `NOTICE`).

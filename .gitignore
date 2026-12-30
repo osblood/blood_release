@@ -1,0 +1,50 @@
+# Build, staging, and package artifacts
+dist/
+target/
+*.deb
+*.tar.gz
+
+# Blood compiler & store artifacts
+.blood/
+.blood-db/
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+# Lab files
+.hero/
+.lab-build.lock
+
+# Local data, logs, and sockets
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+*.sock
+
+# Local secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+._*
+Thumbs.db
+*.tmp
+*.bak
+*.orig
+*.rej
