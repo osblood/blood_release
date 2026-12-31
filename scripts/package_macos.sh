@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.7}"
+VERSION="${VERSION:-0.1.8}"
 VARIANT="${VARIANT:-all}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 VOICE_DIR="${HERO_VOICE_MODELS_DIR:-${PATH_VAR:-$HOME/hero/var}/voice}"
@@ -17,6 +17,8 @@ CHECK_DIR="$ROOT_DIR/target/check-macos-app"
 BINS=(
   hnav
   hoffice
+  hbiz
+  hbiz_ui
   hfoundry
   hfoundry_ui
   hplanner

@@ -138,13 +138,84 @@ chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
 
 iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/openrouter.env" bash "$RUN" --services-only
 sleep 1
-for s in blood_foundry hero_planner blood_communicator; do
+for s in blood_business blood_foundry hero_planner blood_communicator; do
   test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock" >&2; exit 1; }
   echo "   PASS: live isolated socket $ISO_SOCK_ROOT/$s/rpc_bin.sock"
 done
 
+echo "2b. Verify all 4 isolated service sockets respond to live KIND_INFO and KIND_META RPCs"
+ISO_SOCK_ROOT="$ISO_SOCK_ROOT" python3 - <<'PY'
+import json, os, socket, struct
+
+def rpc_exchange(sock_path, payload):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(5.0)
+        s.connect(sock_path)
+        s.sendall(struct.pack("<I", len(payload)) + payload)
+        hdr = b""
+        while len(hdr) < 4:
+            chunk = s.recv(4 - len(hdr))
+            assert chunk, f"{sock_path} closed early"
+            hdr += chunk
+        length = struct.unpack("<I", hdr)[0]
+        buf = bytearray()
+        while len(buf) < length:
+            chunk = s.recv(length - len(buf))
+            assert chunk, f"{sock_path} truncated body"
+            buf.extend(chunk)
+        assert len(buf) >= 2 and buf[0] == 0x23, f"{sock_path} unexpected kind: {buf[:4]!r}"
+        assert buf[1] == 0, f"{sock_path} error status {buf[1]}: {bytes(buf[2:])!r}"
+        return bytes(buf[2:])
+
+def read_varint(buf, pos):
+    val = 0
+    shift = 0
+    while True:
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if (b & 0x80) == 0:
+            return val, pos
+        shift += 7
+
+def read_str(buf, pos):
+    n, pos = read_varint(buf, pos)
+    return buf[pos:pos + n].decode("utf-8"), pos + n
+
+def read_bin(buf, pos):
+    n, pos = read_varint(buf, pos)
+    return buf[pos:pos + n], pos + n
+
+root = os.environ["ISO_SOCK_ROOT"]
+expected = {
+    "blood_business": ("crm", "company_list_full"),
+    "hero_planner": ("project", "project_list_full"),
+    "blood_foundry": ("server", "server_list_repositories"),
+    "blood_communicator": ("messages", "conversation_list_full"),
+}
+for svc, (domain, method) in expected.items():
+    sock_path = os.path.join(root, svc, "rpc_bin.sock")
+    info_raw = rpc_exchange(sock_path, b"\x2f")
+    bits = info_raw[0]
+    pos = 1
+    _, pos = read_bin(info_raw, pos)      # commit
+    _, pos = read_bin(info_raw, pos)      # methods
+    svc_name, pos = read_str(info_raw, pos)
+    _, pos = read_str(info_raw, pos)      # problem
+    svc_ver, pos = read_str(info_raw, pos)
+    ready = (bits & 1) != 0
+    assert ready, f"{svc} ServiceInfo ready=false"
+    assert svc_name == svc, f"expected name {svc}, got {svc_name}"
+    api_raw = rpc_exchange(sock_path, b"\x26\x01")
+    api_json = json.loads(api_raw.decode("utf-8"))
+    assert domain in api_json, f"{svc} missing domain {domain} in META_API"
+    methods = [m.get("name") for m in api_json[domain].get("methods", [])]
+    assert any(m == method or m == f"{domain}.{method}" for m in methods), f"{svc}.{domain} missing {method}: {methods[:10]}"
+    print(f"   PASS: {svc} v{svc_ver} live RPC INFO + META_API ({domain}.{method}) verified")
+PY
+
 # Verify none of the isolated services were spawned from host ~/hero/bin or received OPENROUTER_API_KEY
-for svc in hfoundry hplanner hcommunicator; do
+for svc in hbiz hfoundry hplanner hcommunicator; do
   found_pid=""
   for p in /proc/[0-9]*; do
     p="${p##*/}"
@@ -248,12 +319,23 @@ try:
     print("   hnav desktop ui_check:", chk_desk)
     assert "no faults found" in chk_desk, f"hnav desktop layout faults: {chk_desk}"
     ui("ui_click", window=win, on="Open Blood Business")
-    ui("ui_wait", window=win, find="Blood Business", seconds=5)
+    ui("ui_wait", window=win, find="Business", seconds=8)
+    biz_elems = ui("ui_elements", window=win)
+    assert "Opened offline preview" not in biz_elems, f"Expected live Business happ, got offline preview:\n{biz_elems[:600]}"
+    assert "Blood 0.0.25" not in biz_elems, f"Expected live Business happ, got 0.0.25 mock:\n{biz_elems[:600]}"
     ui("ui_key", window=win, keys=["ctrl+/"])
     ui("ui_wait", window=win, find="Close Ask AI drawer", seconds=5)
     chk_tab = ui("ui_check", window=win)
     print("   hnav tab + drawer ui_check:", chk_tab)
     assert "no faults found" in chk_tab, f"hnav tab+drawer faults: {chk_tab}"
+    ui("ui_key", window=win, keys=["ctrl+/"])
+    ui("ui_click", window=win, on="Desktop")
+    ui("ui_wait", window=win, find="Open Blood Planner", seconds=5)
+    ui("ui_click", window=win, on="Open Blood Planner")
+    ui("ui_wait", window=win, find="Planner", seconds=8)
+    plan_elems = ui("ui_elements", window=win)
+    assert "Opened offline preview" not in plan_elems, f"Expected live Planner happ, got offline preview:\n{plan_elems[:600]}"
+    assert "Blood 0.0.25" not in plan_elems, f"Expected live Planner happ, got 0.0.25 mock:\n{plan_elems[:600]}"
     assert os.path.exists(f"{iso_home}/hero/var/sockets/local/ui_{win}/rpc_bin.sock") or os.path.exists(f"{iso_sockets}/local/ui_{win}/rpc_bin.sock"), "debug socket missing from isolated sockets"
 finally:
     try: ui("ui_stop", window=win)
@@ -263,7 +345,7 @@ PY
 if [ -x "$LAUNCH_BIN" ]; then
   echo "5. Verify hero-blood-launch opens hnav in isolated HOME without openrouter.env ($LAUNCH_BIN)"
   iso_run bash "$RUN" --stop >/dev/null 2>&1 || true
-  rm -f "$ISO_SOCK_ROOT"/blood_*/rpc_bin.sock
+  rm -f "$ISO_SOCK_ROOT"/blood_*/rpc_bin.sock "$ISO_SOCK_ROOT"/hero_*/rpc_bin.sock
   LAUNCH_SNAP="$ISO_ROOT/launch_settings.png"
   iso_run \
     VK_DRIVER_FILES="${VK_DRIVER_FILES:-$LVP_ICD}" \
@@ -272,10 +354,10 @@ if [ -x "$LAUNCH_BIN" ]; then
     "$LAUNCH_BIN" --scene settings --snap "$LAUNCH_SNAP"
   test -s "$LAUNCH_SNAP" || { echo "FAIL: hero-blood-launch did not render settings snapshot" >&2; exit 1; }
   echo "   PASS: hero-blood-launch rendered settings snapshot ($LAUNCH_SNAP) without openrouter.env"
-  for s in blood_foundry hero_planner blood_communicator; do
+  for s in blood_business blood_foundry hero_planner blood_communicator; do
     test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock after hero-blood-launch" >&2; exit 1; }
   done
-  for svc in hfoundry hplanner hcommunicator; do
+  for svc in hbiz hfoundry hplanner hcommunicator; do
     for p in /proc/[0-9]*; do
       p="${p##*/}"
       [ -O "/proc/$p" ] && [ -r "/proc/$p/environ" ] || continue
@@ -307,7 +389,7 @@ EOF
 chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
 iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/openrouter.env" bash "$RUN" --services-only
 sleep 1
-for svc in hfoundry hplanner hcommunicator; do
+for svc in hbiz hfoundry hplanner hcommunicator; do
   for p in /proc/[0-9]*; do
     p="${p##*/}"
     [ -O "/proc/$p" ] && [ -r "/proc/$p/environ" ] || continue

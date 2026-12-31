@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.7
+VERSION    := 0.1.8
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -27,7 +27,7 @@ DEB_LITE   := $(DIST_DIR)/$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb
 TAR_STD    := $(DIST_DIR)/$(TAR_STD_ROOT).tar.gz
 TAR_LITE   := $(DIST_DIR)/$(TAR_LITE_ROOT).tar.gz
 
-BINS := hnav hoffice hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts
+BINS := hnav hoffice hbiz hbiz_ui hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts
 
 VOICE_STT_FILES := en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz
 VOICE_TTS_FILES := config.json tokenizer.json default-voice.safetensors model.q8.gguf
@@ -43,7 +43,7 @@ help: ## Show available targets
 ##@ Packaging
 package-linux: package-deb package-tarball sha256sums ## Build Standard & Lite Linux packages (.deb, .tar.gz, SHA256SUMS.txt)
 
-package-deb: ## Build Standard (hero-blood_0.1.7_amd64.deb) and Lite (hero-blood-lite_0.1.7_amd64.deb)
+package-deb: ## Build Standard (hero-blood_0.1.8_amd64.deb) and Lite (hero-blood-lite_0.1.8_amd64.deb)
 	@set -euo pipefail; \
 	mkdir -p "$(DIST_DIR)"; \
 	for variant in standard lite; do \
@@ -147,11 +147,11 @@ package-deb: ## Build Standard (hero-blood_0.1.7_amd64.deb) and Lite (hero-blood
 	    "Description: $$summary" \
 	    " Self-contained local Hero workspace written in Blood 0.0.28 with zero" \
 	    " external Hero cloud dependencies. Includes Hero Navigator (hnav), Office" \
-	    " (hoffice), Foundry (hfoundry/hfoundry_ui), Planner (hplanner/hplanner_ui)," \
-	    " Communicator (hcommunicator/hchat), Lab (hlab/hlab_ui), Process Manager" \
-	    " (hproc), pure-Blood offline STT (hvoice) and Gradium Phonon 31M TTS" \
-	    " (htts), plus the zero-terminal desktop launcher (heroblood / bloodos /" \
-	    " hero-blood-launch)." \
+	    " (hoffice), Business (hbiz/hbiz_ui), Foundry (hfoundry/hfoundry_ui)," \
+	    " Planner (hplanner/hplanner_ui), Communicator (hcommunicator/hchat), Lab" \
+	    " (hlab/hlab_ui), Process Manager (hproc), pure-Blood offline STT (hvoice)" \
+	    " and Gradium Phonon 31M TTS (htts), plus the zero-terminal desktop" \
+	    " launcher (heroblood / bloodos / hero-blood-launch)." \
 	    "$$extra_desc" \
 	    " Licensed under the Apache License, Version 2.0 (Apache-2.0)." \
 	    > "$$stage/DEBIAN/control"; \
@@ -282,6 +282,7 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	echo "==> Verifying Standard and Lite .tar.gz archives"; \
 	TAR_STD_LIST="$$(tar -tzf "$(TAR_STD)")"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hnav" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bin/hbiz" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hproc" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/heroblood" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bloodos" <<<"$$TAR_STD_LIST"; \
@@ -291,6 +292,7 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_STD_ROOT)/share/voice/phonon-31m-en/model.q8.gguf" <<<"$$TAR_STD_LIST"; \
 	TAR_LITE_LIST="$$(tar -tzf "$(TAR_LITE)")"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hnav" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bin/hbiz" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hproc" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/heroblood" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bloodos" <<<"$$TAR_LITE_LIST"; \

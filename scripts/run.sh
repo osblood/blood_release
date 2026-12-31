@@ -6,7 +6,7 @@ set -euo pipefail
 
 BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
 ENV_FILE="${HERO_OPENROUTER_ENV:-$HOME/.config/hero-blood/openrouter.env}"
-SERVICES=(hfoundry hplanner hcommunicator)
+SERVICES=(hbiz hfoundry hplanner hcommunicator)
 
 # Capture caller env values in non-exported locals, then scrub BEFORE all branches.
 _CALLER_PROVIDER="${AI_PROVIDER:-}"
