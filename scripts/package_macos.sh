@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.13}"
+VERSION="${VERSION:-0.1.14}"
 VARIANT="${VARIANT:-all}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 VOICE_DIR="${HERO_VOICE_MODELS_DIR:-${PATH_VAR:-$HOME/hero/var}/voice}"
@@ -131,6 +131,9 @@ stage_common_bundle() {
   install -m 0644 "$ROOT_DIR/openrouter.env.example" "$app_dir/Contents/Resources/openrouter.env.example"
   install -m 0644 "$ROOT_DIR/assets/hero-blood-navigator.svg" "$app_dir/Contents/Resources/hero-blood-navigator.svg"
   install -m 0644 "$ROOT_DIR/assets/hero-blood-navigator.png" "$app_dir/Contents/Resources/hero-blood-navigator.png"
+  if [ "${SKIP_BOOKS:-0}" != "1" ]; then
+    bash "$ROOT_DIR/scripts/collect_books.sh" "$app_dir/Contents/Resources/books"
+  fi
 }
 
 stage_voice_models() {
@@ -230,14 +233,16 @@ notarize_and_staple() {
 if [ "${1:-}" = "--check" ]; then
   echo "==> Checking macOS packager scripts, DMG layout, and Standard + Lite Info.plist XML"
   bash -n "$ROOT_DIR/scripts/package_macos.sh"
+  bash -n "$ROOT_DIR/scripts/collect_books.sh"
   bash -n "$ROOT_DIR/scripts/hero-blood-launch"
   bash -n "$ROOT_DIR/scripts/run.sh"
   bash -n "$ROOT_DIR/scripts/test_e2e.sh"
+  sh -n "$ROOT_DIR/get.sh"
   rm -rf "$CHECK_DIR"
   trap 'rm -rf "$CHECK_DIR"' EXIT
   for v in standard lite; do
     variant_meta "$v"
-    stage_common_bundle "$CHECK_DIR/$v/$APP_NAME" "$BUNDLE_NAME" "$BUNDLE_ID"
+    SKIP_BOOKS=1 stage_common_bundle "$CHECK_DIR/$v/$APP_NAME" "$BUNDLE_NAME" "$BUNDLE_ID"
     validate_plist "$CHECK_DIR/$v/$APP_NAME/Contents/Info.plist" "$BUNDLE_ID" "$BUNDLE_NAME"
     test -x "$CHECK_DIR/$v/$APP_NAME/Contents/MacOS/hero-blood-launch"
     test -L "$CHECK_DIR/$v/$APP_NAME/Contents/MacOS/heroblood"

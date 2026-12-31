@@ -143,6 +143,26 @@ launch_bin = "hvideo_ui"
 bundled_in_os = false
 
 [[apps]]
+id = "whiteboard"
+name = "Blood Whiteboard"
+category = "Creative"
+summary = "Collaborative infinite canvas whiteboard, shapes, diagrams, and slide studio."
+repo = "blood_whiteboard"
+bins = ["hboard", "hboard_ui"]
+launch_bin = "hboard_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "code"
+name = "Blood Code"
+category = "Core"
+summary = "Native Hero IDE workbench for repositories, files, changes, jobs, and skills."
+repo = "blood_code"
+bins = ["hcode", "hcode_ui"]
+launch_bin = "hcode_ui"
+bundled_in_os = false
+
+[[apps]]
 id = "db"
 name = "Blood DB"
 category = "Infrastructure"

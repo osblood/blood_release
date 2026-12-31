@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.13
+VERSION    := 0.1.14
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -110,6 +110,7 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$$stage/opt/hero-blood/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$$stage/opt/hero-blood/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$$stage/opt/hero-blood/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
+	  bash "$(CURDIR)/scripts/collect_books.sh" "$$stage/opt/hero-blood/share/books"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/opt/hero-blood/LICENSE"; \
 	  install -m 0644 "$(CURDIR)/NOTICE" "$$stage/opt/hero-blood/NOTICE"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/usr/share/doc/$$pkg/LICENSE"; \
@@ -220,6 +221,7 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$$stage/$$root/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$$stage/$$root/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$$stage/$$root/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
+	  bash "$(CURDIR)/scripts/collect_books.sh" "$$stage/$$root/share/books"; \
 	  install -m 0644 "$(CURDIR)/README.md" "$$stage/$$root/README.md"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/$$root/LICENSE"; \
 	  install -m 0644 "$(CURDIR)/NOTICE" "$$stage/$$root/NOTICE"; \
@@ -279,6 +281,7 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	  grep -q "/usr/local/bin/heroblood" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/local/bin/bloodos" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/share/applications/hero-blood-navigator.desktop" <<<"$$DEB_LIST"; \
+	  grep -q "/opt/hero-blood/share/books/blood_navigator/docs/.collection_docs" <<<"$$DEB_LIST"; \
 	  if [ "$$mode" = "standard" ]; then \
 	    grep -q "/opt/hero-blood/share/voice/en-es-it-pt.tzf.gz" <<<"$$DEB_LIST"; \
 	    grep -q "/opt/hero-blood/share/voice/silero_vad.onnx.gz" <<<"$$DEB_LIST"; \
@@ -301,6 +304,7 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_STD_ROOT)/bin/htts" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/voice/en-es-it-pt.tzf.gz" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/voice/phonon-31m-en/model.q8.gguf" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/share/books/blood_navigator/docs/.collection_docs" <<<"$$TAR_STD_LIST"; \
 	TAR_LITE_LIST="$$(tar -tzf "$(TAR_LITE)")"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hnav" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hbiz" <<<"$$TAR_LITE_LIST"; \
@@ -309,6 +313,7 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_LITE_ROOT)/bloodos" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hvoice" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/htts" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/share/books/blood_navigator/docs/.collection_docs" <<<"$$TAR_LITE_LIST"; \
 	if grep -q "share/voice/" <<<"$$TAR_LITE_LIST"; then echo "ERROR: Lite tarball must not bundle voice weights" >&2; exit 1; fi; \
 	TEST_DIR="$(VAR_DIR)/tmp/test_blood_release"; \
 	cleanup() { rm -rf "$$TEST_DIR"; }; \

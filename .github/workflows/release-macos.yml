@@ -114,7 +114,7 @@ jobs:
           for repo in blood_oschema blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_proc blood_navigator blood_voice; do
             clone_repo "$repo" "$repo"
           done
-          for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_db blood_embedder blood_indexer; do
+          for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_whiteboard blood_code blood_db blood_embedder blood_indexer blood_home; do
             clone_repo "$repo" "$repo" || echo "WARN: skipped optional clone $repo"
           done
 
@@ -131,7 +131,7 @@ jobs:
           for b in hnav hoffice hbiz hbiz_ui hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts; do
             test -x "$HOME/hero/bin/$b" || { echo "ERROR: missing $HOME/hero/bin/$b" >&2; exit 1; }
           done
-          for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_db blood_embedder blood_indexer; do
+          for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_whiteboard blood_code blood_db blood_embedder blood_indexer; do
             if [ -d "../$repo" ]; then
               echo "==> Best-effort build and install $repo"
               make -C "../$repo" install || echo "WARN: optional macOS build failed for $repo (continuing)"

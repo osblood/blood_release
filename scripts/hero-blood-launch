@@ -599,6 +599,17 @@ cmd_uninstall_app() {
 }
 
 case "${1:-}" in
+  -h|--help|help)
+    cat <<'EOF'
+Usage:
+  heroblood                        Launch Blood Navigator
+  heroblood list-apps              List Marketplace apps and installed state
+  heroblood install <id...>        Install app(s) from Marketplace (--all for all)
+  heroblood uninstall <id>         Uninstall a Marketplace app
+  heroblood [hnav flags...]        Launch hnav with extra flags (e.g. --dark, --light)
+EOF
+    exit 0
+    ;;
   list-apps)
     shift
     cmd_list_apps "$@"
