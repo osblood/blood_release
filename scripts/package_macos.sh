@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Package Local Hero in Blood (Standard & Lite) as macOS arm64 .app bundles (.zip and .tar.gz).
-# Use --check on Linux or macOS to validate scripts, Standard+Lite bundle layout, and Info.plist XML.
+# Package Local Hero in Blood (Standard & Lite) as macOS arm64 .app bundles (.dmg, .zip, and .tar.gz).
+# Use --check on Linux or macOS to validate scripts, Standard+Lite bundle layout, DMG staging, and Info.plist XML.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -50,11 +50,13 @@ variant_meta() {
     APP_NAME="Hero Blood.app"
     BUNDLE_NAME="Hero Blood"
     BUNDLE_ID="tf.ourworld.hero.blood"
+    VOL_NAME="Hero Blood ${VERSION}"
     ARCHIVE_BASE="Hero-Blood-${VERSION}-macos-arm64"
   elif [ "$v" = "lite" ]; then
     APP_NAME="Hero Blood Lite.app"
     BUNDLE_NAME="Hero Blood Lite"
     BUNDLE_ID="tf.ourworld.hero.blood.lite"
+    VOL_NAME="Hero Blood Lite ${VERSION}"
     ARCHIVE_BASE="Hero-Blood-Lite-${VERSION}-macos-arm64"
   else
     echo "ERROR: unknown macOS variant '$v' (expected standard, lite, or all)" >&2
@@ -163,8 +165,68 @@ print("   Info.plist XML valid:", plist_path)
 PY
 }
 
+stage_dmg_layout() {
+  local app_dir="$1"
+  local dmg_stage="$2"
+  local app_name="$3"
+  rm -rf "$dmg_stage"
+  mkdir -p "$dmg_stage"
+  if command -v ditto >/dev/null 2>&1; then
+    ditto "$app_dir" "$dmg_stage/$app_name"
+  else
+    cp -a "$app_dir" "$dmg_stage/$app_name"
+  fi
+  ln -s /Applications "$dmg_stage/Applications"
+}
+
+sign_app_bundle() {
+  local app_dir="$1"
+  if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
+    echo "==> Code signing $app_dir with Developer ID ($APPLE_SIGN_IDENTITY)"
+    local f
+    if [ -d "$app_dir/Contents/Frameworks" ]; then
+      for f in "$app_dir/Contents/Frameworks"/*.dylib; do
+        [ -f "$f" ] || continue
+        codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$f"
+      done
+    fi
+    for f in "$app_dir/Contents/MacOS"/*; do
+      [ -f "$f" ] && [ ! -L "$f" ] || continue
+      codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$f"
+    done
+    codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$app_dir"
+    codesign --verify --deep --strict "$app_dir"
+  elif command -v codesign >/dev/null 2>&1; then
+    echo "==> Ad-hoc signing $app_dir (APPLE_SIGN_IDENTITY not set)"
+    codesign --force --deep --sign - "$app_dir" || true
+  fi
+}
+
+notarize_and_staple() {
+  local dmg_file="$1"
+  local app_dir="$2"
+  [ -n "${APPLE_SIGN_IDENTITY:-}" ] || return 0
+  local notary_args=()
+  if [ -n "${APPLE_NOTARY_PROFILE:-}" ]; then
+    notary_args=(--keychain-profile "$APPLE_NOTARY_PROFILE")
+  elif [ -n "${APPLE_NOTARY_KEY_PATH:-}" ] && [ -n "${APPLE_NOTARY_KEY_ID:-}" ] && [ -n "${APPLE_NOTARY_ISSUER:-}" ]; then
+    notary_args=(--key "$APPLE_NOTARY_KEY_PATH" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER")
+  elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+    notary_args=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD")
+  else
+    echo "==> Skipping notarization (no APPLE_NOTARY_PROFILE or notary credentials set)"
+    return 0
+  fi
+
+  echo "==> Submitting $(basename "$dmg_file") for Apple notarization"
+  xcrun notarytool submit "$dmg_file" "${notary_args[@]}" --wait
+  echo "==> Stapling notarization ticket to $(basename "$dmg_file") and $(basename "$app_dir")"
+  xcrun stapler staple "$dmg_file"
+  xcrun stapler staple "$app_dir" || true
+}
+
 if [ "${1:-}" = "--check" ]; then
-  echo "==> Checking macOS packager scripts and Standard + Lite Info.plist XML"
+  echo "==> Checking macOS packager scripts, DMG layout, and Standard + Lite Info.plist XML"
   bash -n "$ROOT_DIR/scripts/package_macos.sh"
   bash -n "$ROOT_DIR/scripts/hero-blood-launch"
   bash -n "$ROOT_DIR/scripts/run.sh"
@@ -181,8 +243,12 @@ if [ "${1:-}" = "--check" ]; then
     for res in LICENSE NOTICE README.md openrouter.env.example hero-blood-navigator.svg hero-blood-navigator.png; do
       test -f "$CHECK_DIR/$v/$APP_NAME/Contents/Resources/$res"
     done
+    stage_dmg_layout "$CHECK_DIR/$v/$APP_NAME" "$CHECK_DIR/dmg-$v" "$APP_NAME"
+    test -d "$CHECK_DIR/dmg-$v/$APP_NAME/Contents"
+    test -L "$CHECK_DIR/dmg-$v/Applications"
+    test "$(readlink "$CHECK_DIR/dmg-$v/Applications")" = "/Applications"
   done
-  echo "PASS: macOS packager syntax, Standard+Lite bundle skeletons, and Info.plist XML verified"
+  echo "PASS: macOS packager syntax, Standard+Lite bundle + DMG skeletons, and Info.plist XML verified"
   exit 0
 fi
 
@@ -231,21 +297,60 @@ for v in "${VARIANTS[@]}"; do
     fi
   done
 
-  test -f "$WGPU_DYLIB" || { echo "ERROR: missing $WGPU_DYLIB" >&2; exit 1; }
-  install -m 0644 "$WGPU_DYLIB" "$APP_DIR/Contents/Frameworks/libwgpu_native.dylib"
+  if [ -f "$WGPU_DYLIB" ]; then
+    install -m 0644 "$WGPU_DYLIB" "$APP_DIR/Contents/Frameworks/libwgpu_native.dylib"
+  fi
 
   if [ "$v" = "standard" ]; then
     stage_voice_models "$APP_DIR"
   fi
 
+  sign_app_bundle "$APP_DIR"
+
+  DMG_STAGE="$STAGE_MAC/dmg-$v"
+  DMG_FILE="$DIST_DIR/${ARCHIVE_BASE}.dmg"
   ZIP_FILE="$DIST_DIR/${ARCHIVE_BASE}.zip"
   TAR_FILE="$DIST_DIR/${ARCHIVE_BASE}.tar.gz"
-  rm -f "$ZIP_FILE" "$TAR_FILE"
+  rm -f "$DMG_FILE" "$ZIP_FILE" "$TAR_FILE"
+
+  stage_dmg_layout "$APP_DIR" "$DMG_STAGE" "$APP_NAME"
+  hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_FILE"
+  if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
+    codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "$DMG_FILE"
+  fi
+  notarize_and_staple "$DMG_FILE" "$APP_DIR"
+
   if command -v ditto >/dev/null 2>&1; then
     ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_FILE"
   else
     (cd "$V_STAGE" && zip -ry "$ZIP_FILE" "$APP_NAME")
   fi
   tar -C "$V_STAGE" -czf "$TAR_FILE" "$APP_NAME"
-  ls -lh "$ZIP_FILE" "$TAR_FILE"
+  ls -lh "$DMG_FILE" "$ZIP_FILE" "$TAR_FILE"
 done
+
+SUM_FILE="$DIST_DIR/SHA256SUMS-macos-arm64.txt"
+(
+  cd "$DIST_DIR"
+  MAC_FILES=()
+  for f in \
+    "Hero-Blood-${VERSION}-macos-arm64.dmg" \
+    "Hero-Blood-${VERSION}-macos-arm64.zip" \
+    "Hero-Blood-${VERSION}-macos-arm64.tar.gz" \
+    "Hero-Blood-Lite-${VERSION}-macos-arm64.dmg" \
+    "Hero-Blood-Lite-${VERSION}-macos-arm64.zip" \
+    "Hero-Blood-Lite-${VERSION}-macos-arm64.tar.gz"; do
+    [ -f "$f" ] && MAC_FILES+=("$f")
+  done
+  if [ "${#MAC_FILES[@]}" -gt 0 ]; then
+    if command -v shasum >/dev/null 2>&1; then
+      shasum -a 256 "${MAC_FILES[@]}" > "$SUM_FILE"
+    else
+      sha256sum "${MAC_FILES[@]}" > "$SUM_FILE"
+    fi
+  fi
+)
+if [ -f "$SUM_FILE" ]; then
+  echo "==> macOS arm64 checksums ($SUM_FILE):"
+  cat "$SUM_FILE"
+fi

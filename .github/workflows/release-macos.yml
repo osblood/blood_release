@@ -1,0 +1,236 @@
+name: Release macOS (Apple Silicon)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and upload macOS arm64 artifacts for (e.g. v0.1.6)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-macos:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout blood_release
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$EVENT_TAG" ]; then
+            TAG="$EVENT_TAG"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            VER="$(sed -n 's/^VERSION[[:space:]]*:=[[:space:]]*//p' Makefile | head -n 1 | tr -d '[:space:]')"
+            TAG="v${VER}"
+          fi
+          VERSION="${TAG#v}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "LIB_NEWEST=0" >> "$GITHUB_ENV"
+          echo "HERO_BIN=$HOME/hero/bin" >> "$GITHUB_ENV"
+          echo "HERO_VAR=$HOME/hero/var" >> "$GITHUB_ENV"
+          echo "HERO_VOICE_MODELS_DIR=$HOME/hero/var/voice" >> "$GITHUB_ENV"
+          echo "Resolved release tag=$TAG version=$VERSION"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null
+
+      - name: Ensure Apple Clang >= 17 (Xcode 16.3+)
+        run: |
+          set -euo pipefail
+          clang_major() {
+            xcrun clang --version 2>/dev/null | sed -n 's/^Apple clang version \([0-9]*\).*/\1/p' | head -n 1
+          }
+          cur="$(clang_major || true)"
+          if [ "${cur:-0}" -lt 17 ]; then
+            best=""
+            for app in /Applications/Xcode*.app; do
+              [ -d "$app/Contents/Developer" ] || continue
+              v="$("$app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" --version 2>/dev/null | sed -n 's/^Apple clang version \([0-9]*\).*/\1/p' | head -n 1 || true)"
+              if [ "${v:-0}" -ge 17 ]; then
+                best="$app"
+              fi
+            done
+            if [ -n "$best" ]; then
+              echo "Selecting $best/Contents/Developer"
+              sudo xcode-select -s "$best/Contents/Developer"
+            fi
+          fi
+          sw_vers
+          uname -m
+          xcrun clang --version
+
+      - name: Install Blood 0.0.28
+        run: |
+          set -euo pipefail
+          curl -fsSL https://blood-lang.org/install.sh -o blood_install.sh
+          sh blood_install.sh --version 0.0.28
+          rm -f blood_install.sh
+          mkdir -p "$HOME/.local"
+          if [ -d "$HOME/.blood/toolchains/v0.0.28" ]; then
+            ln -sfn "$HOME/.blood/toolchains/v0.0.28" "$HOME/.local/blood"
+          else
+            ln -sfn "$HOME/.blood/default" "$HOME/.local/blood"
+          fi
+          echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          echo "$HOME/hero/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/blood/blood" --version
+
+      - name: Shallow-clone sibling osblood repositories
+        run: |
+          set -euo pipefail
+          PARENT_DIR="$(dirname "$GITHUB_WORKSPACE")"
+          mkdir -p "$HOME/hero/bin" "$HOME/hero/var/voice"
+          ln -sfn "$PARENT_DIR" "$HOME/hero/code"
+
+          clone_repo() {
+            local remote_name="$1"
+            local local_name="$2"
+            local dest="$PARENT_DIR/$local_name"
+            rm -rf "$dest"
+            git clone --depth 1 --branch development "https://github.com/osblood/${remote_name}.git" "$dest"
+          }
+
+          clone_repo blood_lib blood_lib
+          clone_repo PoraUI poraui
+          git -C "$PARENT_DIR/poraui" fetch --depth 1 origin v0.2.0-blood-0.0.26:v0.2.0-blood-0.0.26
+          for repo in blood_oschema blood_proc blood_office blood_foundry blood_planner blood_communicator blood_lab blood_navigator blood_voice; do
+            clone_repo "$repo" "$repo"
+          done
+
+      - name: Setup Blood UI and build bundled binaries
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/blood:$HOME/hero/bin:$PATH"
+          make -C ../blood_navigator setup
+          make -C ../blood_oschema generator install
+          for repo in blood_proc blood_office blood_foundry blood_planner blood_communicator blood_lab blood_navigator blood_voice; do
+            echo "==> Building and installing $repo"
+            make -C "../$repo" install
+          done
+          for b in hnav hoffice hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts; do
+            test -x "$HOME/hero/bin/$b" || { echo "ERROR: missing $HOME/hero/bin/$b" >&2; exit 1; }
+          done
+          ls -lh "$HOME/hero/bin"
+
+      - name: Download Apache-2.0 offline voice weights
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/blood:$HOME/hero/bin:$PATH"
+          make -C ../blood_voice models models-tts
+          for f in en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz phonon-31m-en/config.json phonon-31m-en/tokenizer.json phonon-31m-en/default-voice.safetensors phonon-31m-en/model.q8.gguf; do
+            test -s "$HOME/hero/var/voice/$f" || { echo "ERROR: missing voice model $f" >&2; exit 1; }
+          done
+
+      - name: Package Standard and Lite macOS arm64 bundles (.dmg, .zip, .tar.gz)
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_NOTARY_PROFILE: ${{ secrets.APPLE_NOTARY_PROFILE }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VERSION="$VERSION" bash scripts/package_macos.sh
+
+      - name: Run macOS artifact and offline voice smoke checks
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          (cd dist && shasum -a 256 -c SHA256SUMS-macos-arm64.txt)
+
+          MNT_STD="$GITHUB_WORKSPACE/target/mnt-standard"
+          MNT_LITE="$GITHUB_WORKSPACE/target/mnt-lite"
+          SMOKE_DIR="$GITHUB_WORKSPACE/target/smoke"
+          mkdir -p "$MNT_STD" "$MNT_LITE" "$SMOKE_DIR"
+          cleanup() {
+            hdiutil detach "$MNT_STD" >/dev/null 2>&1 || true
+            hdiutil detach "$MNT_LITE" >/dev/null 2>&1 || true
+            rm -rf "$MNT_STD" "$MNT_LITE" "$SMOKE_DIR"
+          }
+          trap cleanup EXIT
+
+          echo "==> Attaching Standard DMG and verifying /Applications symlink + otool -L + voice"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT_STD" "dist/Hero-Blood-${VERSION}-macos-arm64.dmg"
+          test -L "$MNT_STD/Applications"
+          test "$(readlink "$MNT_STD/Applications")" = "/Applications"
+
+          APP_STD="$MNT_STD/Hero Blood.app"
+          test -x "$APP_STD/Contents/MacOS/hero-blood-launch"
+          for bin in "$APP_STD/Contents/MacOS"/*; do
+            [ -f "$bin" ] && [ ! -L "$bin" ] || continue
+            file_desc="$(file "$bin")"
+            if grep -q "Mach-O" <<<"$file_desc"; then
+              grep -q "arm64" <<<"$file_desc" || { echo "ERROR: $bin is not arm64: $file_desc" >&2; exit 1; }
+              while IFS= read -r dep; do
+                [ -n "$dep" ] || continue
+                case "$dep" in
+                  /System/Library/*|/usr/lib/*)
+                    ;;
+                  @rpath/*|@executable_path/*|@loader_path/*)
+                    libname="${dep##*/}"
+                    test -f "$APP_STD/Contents/Frameworks/$libname" || { echo "ERROR: $bin links missing bundled dylib $dep" >&2; exit 1; }
+                    ;;
+                  *)
+                    echo "ERROR: $bin links non-system external dylib: $dep" >&2
+                    exit 1
+                    ;;
+                esac
+              done < <(otool -L "$bin" | tail -n +2 | awk '{print $1}')
+            fi
+          done
+
+          "$APP_STD/Contents/MacOS/hvoice" --help >/dev/null
+          "$APP_STD/Contents/MacOS/htts" --help >/dev/null
+
+          TTS_WAV="$SMOKE_DIR/offline_roundtrip.wav"
+          HERO_VOICE_MODELS_DIR="$APP_STD/Contents/Resources/voice" \
+            "$APP_STD/Contents/MacOS/htts" "Hello from Blood OS. Everything runs offline." -o "$TTS_WAV"
+          test -s "$TTS_WAV"
+          STT_OUT="$(HERO_VOICE_MODELS_DIR="$APP_STD/Contents/Resources/voice" \
+            "$APP_STD/Contents/MacOS/hvoice" --file "$TTS_WAV" --lang en --paragraphs)"
+          echo "macOS STT round-trip output: $STT_OUT"
+          grep -qi "Hello from Blood OS" <<<"$STT_OUT"
+          hdiutil detach "$MNT_STD"
+
+          echo "==> Attaching Lite DMG and verifying layout"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT_LITE" "dist/Hero-Blood-Lite-${VERSION}-macos-arm64.dmg"
+          test -L "$MNT_LITE/Applications"
+          test "$(readlink "$MNT_LITE/Applications")" = "/Applications"
+          test -x "$MNT_LITE/Hero Blood Lite.app/Contents/MacOS/hnav"
+          test ! -d "$MNT_LITE/Hero Blood Lite.app/Contents/Resources/voice"
+          hdiutil detach "$MNT_LITE"
+          echo "PASS: macOS Standard and Lite DMG, otool -L, and offline voice round-trip verified"
+
+      - name: Upload macOS arm64 artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" \
+            "dist/Hero-Blood-${VERSION}-macos-arm64.dmg" \
+            "dist/Hero-Blood-${VERSION}-macos-arm64.zip" \
+            "dist/Hero-Blood-${VERSION}-macos-arm64.tar.gz" \
+            "dist/Hero-Blood-Lite-${VERSION}-macos-arm64.dmg" \
+            "dist/Hero-Blood-Lite-${VERSION}-macos-arm64.zip" \
+            "dist/Hero-Blood-Lite-${VERSION}-macos-arm64.tar.gz" \
+            "dist/SHA256SUMS-macos-arm64.txt" \
+            --repo "${{ github.repository }}" \
+            --clobber

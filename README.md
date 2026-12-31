@@ -4,10 +4,10 @@ Run a self-contained local Hero workspace written in [Blood](https://github.com/
 
 ## Release Variants (`0.1.6`)
 
-| Variant | Package | Size (approx.) | Offline Voice |
-|---|---|---|---|
-| **Standard (Default)** | `hero-blood_0.1.6_amd64.deb` / `hero-blood-0.1.6-linux-x86_64.tar.gz` | ~155 MB | Offline STT (`hvoice`, `tinyasr`) + Offline TTS (`htts`, Gradium Phonon 31M Apache-2.0) pre-bundled in `/opt/hero-blood/share/voice/` |
-| **Lite** | `hero-blood-lite_0.1.6_amd64.deb` / `hero-blood-lite-0.1.6-linux-x86_64.tar.gz` | ~55 MB | Includes `hvoice` and `htts` engines without bundled weights; uses OpenRouter cloud voice or 1-click **Download Offline Voice (~105 MB)** in `Settings -> Voice` |
+| Variant | Linux Package | macOS Package (Apple Silicon) | Size (approx.) | Offline Voice |
+|---|---|---|---|---|
+| **Standard (Default)** | `hero-blood_0.1.6_amd64.deb` / `hero-blood-0.1.6-linux-x86_64.tar.gz` | `Hero-Blood-0.1.6-macos-arm64.dmg` (`.zip` / `.tar.gz`) | ~140-155 MB | Offline STT (`hvoice`, `tinyasr`) + Offline TTS (`htts`, Gradium Phonon 31M Apache-2.0) pre-bundled |
+| **Lite** | `hero-blood-lite_0.1.6_amd64.deb` / `hero-blood-lite-0.1.6-linux-x86_64.tar.gz` | `Hero-Blood-Lite-0.1.6-macos-arm64.dmg` (`.zip` / `.tar.gz`) | ~50-55 MB | Includes `hvoice` and `htts` engines without bundled weights; uses OpenRouter cloud voice or 1-click **Download Offline Voice (~105 MB)** in `Settings -> Voice` |
 
 Both variants default to `STT_ENGINE=auto` and `TTS_ENGINE=auto` in `~/.config/hero-blood/openrouter.env`: Standard silently uses offline local CPU voice with zero cloud calls, while Lite silently uses OpenRouter cloud voice until you click download in `Settings -> Voice`.
 
@@ -58,6 +58,22 @@ cd hero-blood-0.1.6-linux-x86_64
 ./heroblood
 ```
 
+## macOS (Apple Silicon)
+
+Requires Apple Silicon (`arm64`) on macOS 15 or newer (built natively on Apple Metal with zero external runtime dependencies).
+
+- **Standard (recommended, ~140 MB, offline STT + TTS included):** `Hero-Blood-0.1.6-macos-arm64.dmg`
+- **Lite (~50 MB, cloud voice or 1-click offline download in `Settings -> Voice`):** `Hero-Blood-Lite-0.1.6-macos-arm64.dmg`
+
+1. Open `Hero-Blood-0.1.6-macos-arm64.dmg` (or the Lite `.dmg`) and drag `Hero Blood.app` into **Applications**.
+2. Because Apple Developer ID signing and notarization are not yet enabled on these builds, macOS Gatekeeper will ask once on first launch. Use either of these one-time steps:
+   - **Finder:** **Right-click `Hero Blood.app` -> Open**, then click **Open** in the confirmation dialog.
+   - **Terminal:** clear the quarantine attribute after copying to Applications:
+     ```bash
+     xattr -cr "/Applications/Hero Blood.app"
+     ```
+     (For Lite, replace `Hero Blood.app` with `Hero Blood Lite.app`.)
+
 ## Build Packages & Verify
 
 Build both Standard and Lite `.deb` and `.tar.gz` packages and run the end-to-end verification suite:
@@ -68,9 +84,9 @@ make test-e2e
 make check-macos-packager
 ```
 
-## macOS Build & `.app` Package (Apple Silicon `arm64` only)
+## macOS Build & `.app` / `.dmg` Package (Apple Silicon `arm64` only)
 
-On an Apple Silicon Mac, build all binaries from Forge sources and package both `Hero-Blood-0.1.6-macos-arm64.{zip,tar.gz}` (Standard) and `Hero-Blood-Lite-0.1.6-macos-arm64.{zip,tar.gz}` (Lite):
+On an Apple Silicon Mac, build all binaries from source and package `Hero-Blood-0.1.6-macos-arm64.{dmg,zip,tar.gz}` (Standard) and `Hero-Blood-Lite-0.1.6-macos-arm64.{dmg,zip,tar.gz}` (Lite):
 
 ```bash
 bash scripts/install.sh && make -C ~/hero/code/blood_voice models models-tts && make package-macos
