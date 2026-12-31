@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.14
+VERSION    := 0.1.15
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
