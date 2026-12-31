@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.12
+VERSION    := 0.1.13
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -247,7 +247,7 @@ sha256sums: ## Write dist/SHA256SUMS.txt for all Linux release artifacts
 	  ); \
 	  shopt -s nullglob; \
 	  for f in app-*-$(VERSION)-$(TAR_ARCH).tar.gz apps-manifest.json; do \
-	    SUM_FILES+=("$$f"); \
+	    if [ -f "$$f" ]; then SUM_FILES+=("$$f"); fi; \
 	  done; \
 	  sha256sum "$${SUM_FILES[@]}" > SHA256SUMS.txt; \
 	}); \
