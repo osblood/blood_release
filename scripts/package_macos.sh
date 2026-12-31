@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.16}"
+VERSION="${VERSION:-0.1.17}"
 VARIANT="${VARIANT:-all}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 VOICE_DIR="${HERO_VOICE_MODELS_DIR:-${PATH_VAR:-$HOME/hero/var}/voice}"
@@ -128,6 +128,7 @@ stage_common_bundle() {
   install -m 0644 "$ROOT_DIR/LICENSE" "$app_dir/Contents/Resources/LICENSE"
   install -m 0644 "$ROOT_DIR/NOTICE" "$app_dir/Contents/Resources/NOTICE"
   install -m 0644 "$ROOT_DIR/README.md" "$app_dir/Contents/Resources/README.md"
+  printf '%s\n' "$VERSION" > "$app_dir/Contents/Resources/VERSION"
   install -m 0644 "$ROOT_DIR/openrouter.env.example" "$app_dir/Contents/Resources/openrouter.env.example"
   install -m 0644 "$ROOT_DIR/assets/hero-blood-navigator.svg" "$app_dir/Contents/Resources/hero-blood-navigator.svg"
   install -m 0644 "$ROOT_DIR/assets/hero-blood-navigator.png" "$app_dir/Contents/Resources/hero-blood-navigator.png"

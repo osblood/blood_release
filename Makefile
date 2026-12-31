@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.16
+VERSION    := 0.1.17
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -118,6 +118,7 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	  bash "$(CURDIR)/scripts/collect_books.sh" "$$stage/opt/hero-blood/share/books"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/opt/hero-blood/LICENSE"; \
 	  install -m 0644 "$(CURDIR)/NOTICE" "$$stage/opt/hero-blood/NOTICE"; \
+	  printf '%s\n' "$(VERSION)" > "$$stage/opt/hero-blood/VERSION"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/usr/share/doc/$$pkg/LICENSE"; \
 	  install -m 0644 "$(CURDIR)/NOTICE" "$$stage/usr/share/doc/$$pkg/NOTICE"; \
 	  { cat "$(CURDIR)/LICENSE"; printf '\n---\n\n'; cat "$(CURDIR)/NOTICE"; } > "$$stage/usr/share/doc/$$pkg/copyright"; \
@@ -263,6 +264,7 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 	  install -m 0644 "$(CURDIR)/README.md" "$$stage/$$root/README.md"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/$$root/LICENSE"; \
 	  install -m 0644 "$(CURDIR)/NOTICE" "$$stage/$$root/NOTICE"; \
+	  printf '%s\n' "$(VERSION)" > "$$stage/$$root/VERSION"; \
 	  install -m 0644 "$(CURDIR)/openrouter.env.example" "$$stage/$$root/openrouter.env.example"; \
 	  tar -C "$$stage" -czf "$$tarfile" "$$root"; \
 	  rm -rf "$$stage"; \

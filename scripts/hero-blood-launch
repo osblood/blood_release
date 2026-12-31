@@ -24,6 +24,7 @@ if [ -x "$SELF_DIR/bin/hnav" ]; then
   LIB_DIR="$SELF_DIR/lib"
   FRAMEWORKS_DIR=""
   BUNDLED_VOICE_DIR="$SELF_DIR/share/voice"
+  VERSION_FILE="$SELF_DIR/VERSION"
 elif [ -x "$SELF_DIR/hnav" ]; then
   BIN_DIR="$SELF_DIR"
   ROOT_DIR="$(cd "$SELF_DIR/.." && pwd)"
@@ -34,11 +35,17 @@ elif [ -x "$SELF_DIR/hnav" ]; then
   else
     BUNDLED_VOICE_DIR="$ROOT_DIR/share/voice"
   fi
+  if [ -f "$ROOT_DIR/Resources/VERSION" ]; then
+    VERSION_FILE="$ROOT_DIR/Resources/VERSION"
+  else
+    VERSION_FILE="$ROOT_DIR/VERSION"
+  fi
 else
   BIN_DIR="${HERO_BIN:-$HOME/hero/bin}"
   LIB_DIR=""
   FRAMEWORKS_DIR=""
   BUNDLED_VOICE_DIR="/opt/hero-blood/share/voice"
+  VERSION_FILE=""
 fi
 
 # ---------------------------------------------------------------------------
@@ -626,16 +633,451 @@ cmd_uninstall_app() {
   echo "Uninstalled $tid."
 }
 
+semver_gt() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, pa, "."); split(b, pb, ".");
+    for (i = 1; i <= 3; i++) {
+      va = pa[i] + 0; vb = pb[i] + 0;
+      if (va > vb) exit 0;
+      if (va < vb) exit 1;
+    }
+    exit 1;
+  }'
+}
+
+detect_bundle_variant() {
+  if [ -n "${BLOOD_VARIANT:-}" ]; then
+    echo "$BLOOD_VARIANT"
+    return 0
+  fi
+  if [ -d "$BUNDLED_VOICE_DIR" ] && { [ -s "$BUNDLED_VOICE_DIR/en-es-it-pt.tzf.gz" ] || [ -s "$BUNDLED_VOICE_DIR/phonon-31m-en/model.q8.gguf" ]; }; then
+    echo "standard"
+  else
+    echo "lite"
+  fi
+}
+
+installed_blood_version() {
+  if [ -x "$BIN_DIR/hnav" ]; then
+    local raw_ver parsed_ver
+    raw_ver="$(LD_LIBRARY_PATH="${LIB_DIR:+$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" "$BIN_DIR/hnav" --version 2>/dev/null || true)"
+    parsed_ver="$(printf '%s\n' "$raw_ver" | sed -n 's/.*v\([0-9][0-9.]*\).*/\1/p' | head -n 1)"
+    if [ -n "$parsed_ver" ]; then
+      echo "$parsed_ver"
+      return 0
+    fi
+  fi
+  if [ -n "${VERSION_FILE:-}" ] && [ -f "$VERSION_FILE" ]; then
+    local file_ver
+    file_ver="$(sed -n 's/^[[:space:]]*v*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$VERSION_FILE" | head -n 1)"
+    if [ -n "$file_ver" ]; then
+      echo "$file_ver"
+      return 0
+    fi
+  fi
+  echo "0.0.0"
+}
+
+find_bundle_daemon_pids() {
+  local svc="$1"
+  local old_bin="$2"
+  local new_bin="$3"
+  local old_exe="${old_bin}/${svc}"
+  local new_exe="${new_bin}/${svc}"
+  local old_root old_rel="" old_dotold=""
+  old_root="$(dirname "$old_bin")"
+  old_rel="$(basename "$old_bin")/${svc}"
+  old_dotold="${old_root}.old/${old_rel}"
+  if [ "$old_rel" = "MacOS/${svc}" ]; then
+    local app_root
+    app_root="$(dirname "$old_root")"
+    old_dotold="${app_root}.old/Contents/MacOS/${svc}"
+  fi
+  local old_real="" new_real=""
+  [ -e "$old_exe" ] && old_real="$(readlink -f "$old_exe" 2>/dev/null || echo "$old_exe")"
+  [ -e "$new_exe" ] && new_real="$(readlink -f "$new_exe" 2>/dev/null || echo "$new_exe")"
+  if [ "$(uname -s)" = "Linux" ]; then
+    local p pid exe cmd_hit a0 a1
+    for p in /proc/[0-9]*; do
+      pid="${p##*/}"
+      [ -O "$p" ] && [ -L "$p/exe" ] || continue
+      exe="$(readlink -f "$p/exe" 2>/dev/null || true)"
+      exe="${exe% (deleted)}"
+      cmd_hit=0
+      if [ -n "$exe" ] && { [ "$exe" = "$old_exe" ] || [ "$exe" = "$new_exe" ] || [ "$exe" = "$old_dotold" ] || { [ -n "$old_real" ] && [ "$exe" = "$old_real" ]; } || { [ -n "$new_real" ] && [ "$exe" = "$new_real" ]; }; }; then
+        cmd_hit=1
+      elif [ -r "$p/cmdline" ]; then
+        a0="$(tr '\0' '\n' < "$p/cmdline" 2>/dev/null | sed -n '1p' || true)"
+        a1="$(tr '\0' '\n' < "$p/cmdline" 2>/dev/null | sed -n '2p' || true)"
+        for exe in "$a0" "$a1"; do
+          if [ -n "$exe" ] && { [ "$exe" = "$old_exe" ] || [ "$exe" = "$new_exe" ] || [ "$exe" = "$old_dotold" ] || { [ -n "$old_real" ] && [ "$exe" = "$old_real" ]; } || { [ -n "$new_real" ] && [ "$exe" = "$new_real" ]; }; }; then
+            cmd_hit=1
+            break
+          fi
+        done
+      fi
+      if [ "$cmd_hit" -eq 1 ]; then
+        echo "$pid"
+      fi
+    done
+  else
+    local pid cmd_path
+    while IFS= read -r pid; do
+      [ -n "$pid" ] || continue
+      cmd_path="$(ps -p "$pid" -o comm= 2>/dev/null || true)"
+      if [ "$cmd_path" = "$old_exe" ] || [ "$cmd_path" = "$new_exe" ] || [ "$cmd_path" = "$old_dotold" ] || { [ -n "$old_real" ] && [ "$cmd_path" = "$old_real" ]; } || { [ -n "$new_real" ] && [ "$cmd_path" = "$new_real" ]; }; then
+        echo "$pid"
+      fi
+    done < <(pgrep -u "$(id -u)" -x "$svc" 2>/dev/null || true)
+  fi
+}
+
+refresh_bundled_daemons() {
+  local old_bin="$1"
+  local new_bin="$2"
+  local pre_daemons="${3:-}"
+  local state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/hero-blood"
+  local svc pid entry tries
+  for svc in hbiz hplanner hfoundry hcommunicator; do
+    [ -x "$new_bin/$svc" ] || continue
+    local pids=()
+    local seen=" "
+    for entry in $pre_daemons; do
+      if [ "${entry%%:*}" = "$svc" ]; then
+        pid="${entry#*:}"
+        if [ -n "$pid" ] && [[ "$seen" != *" $pid "* ]]; then
+          pids+=("$pid")
+          seen="${seen}${pid} "
+        fi
+      fi
+    done
+    while IFS= read -r pid; do
+      if [ -n "$pid" ] && [[ "$seen" != *" $pid "* ]]; then
+        pids+=("$pid")
+        seen="${seen}${pid} "
+      fi
+    done < <(find_bundle_daemon_pids "$svc" "$old_bin" "$new_bin")
+    [ "${#pids[@]}" -gt 0 ] || continue
+    echo "==> Refreshing running $svc daemon from updated bundle..."
+    "$new_bin/$svc" --stop >/dev/null 2>&1 || true
+    for pid in "${pids[@]}"; do
+      tries=0
+      while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 10 ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+      done
+      if kill -0 "$pid" 2>/dev/null; then
+        kill -TERM "$pid" 2>/dev/null || true
+        tries=0
+        while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 10 ]; do
+          sleep 0.1
+          tries=$((tries + 1))
+        done
+      fi
+    done
+    if ! "$new_bin/$svc" --start >/dev/null 2>&1; then
+      mkdir -p "$state_dir"
+      nohup "$new_bin/$svc" --server >> "$state_dir/$svc.log" 2>&1 < /dev/null &
+    fi
+  done
+}
+
+cmd_self_update() {
+  local force=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --force|-f) force=1 ;;
+      *) echo "ERROR: unknown option '$1' for self-update" >&2; return 1 ;;
+    esac
+    shift
+  done
+
+  local plat variant current_ver repo base_ov ver_req api_url sum_name target_tag target_ver base_url
+  plat="$(host_platform_key)"
+  variant="$(detect_bundle_variant)"
+  case "$variant" in
+    standard|lite) ;;
+    *) echo "ERROR: unsupported BLOOD_VARIANT=$variant (expected standard or lite)" >&2; return 1 ;;
+  esac
+
+  current_ver="$(installed_blood_version)"
+  repo="${BLOOD_GITHUB_REPO:-osblood/blood_release}"
+  base_ov="${BLOOD_BASE_URL:-}"
+  ver_req="${BLOOD_VERSION:-latest}"
+  api_url="${BLOOD_UPDATE_API_URL:-https://api.github.com/repos/${repo}/releases/latest}"
+
+  if [ "$plat" = "linux_x86_64" ]; then
+    sum_name="SHA256SUMS.txt"
+  else
+    sum_name="SHA256SUMS-macos-arm64.txt"
+  fi
+
+  local cache_base work_dir
+  cache_base="${XDG_CACHE_HOME:-$HOME/.cache}/hero-blood-update"
+  mkdir -p "$cache_base"
+  work_dir="$cache_base/run.$$"
+  mkdir -p "$work_dir"
+
+  if [ "$ver_req" != "latest" ]; then
+    case "$ver_req" in
+      v*) target_tag="$ver_req" ;;
+      *) target_tag="v$ver_req" ;;
+    esac
+  elif [ -n "$base_ov" ]; then
+    local probe_sums="$work_dir/${sum_name}.probe"
+    curl -fsSL --proto "=http,https" --max-redirs 5 --connect-timeout 15 --max-time 60 -o "$probe_sums" "${base_ov%/}/${sum_name}"
+    local ver_found
+    ver_found="$(sed -n 's/.*hero-blood_\([0-9][0-9.]*\)_amd64\.deb.*/\1/p; s/.*hero-blood-\([0-9][0-9.]*\)-linux-x86_64\.tar\.gz.*/\1/p; s/.*Hero-Blood-\([0-9][0-9.]*\)-macos-arm64\.tar\.gz.*/\1/p' "$probe_sums" | head -n 1)"
+    if [ -z "$ver_found" ]; then
+      ver_found="$(awk '{print $2}' "$probe_sums" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+    fi
+    if [ -z "$ver_found" ]; then
+      rm -rf "$work_dir"
+      echo "ERROR: could not detect version from ${base_ov%/}/${sum_name}" >&2
+      return 1
+    fi
+    target_tag="v$ver_found"
+  else
+    local proto="=https"
+    if [[ "$api_url" == http://* ]]; then
+      proto="=http,https"
+    fi
+    target_tag="$(curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 15 --max-time 30 "$api_url" \
+      | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    if [ -z "$target_tag" ]; then
+      rm -rf "$work_dir"
+      echo "ERROR: could not resolve latest release tag from $api_url" >&2
+      return 1
+    fi
+  fi
+
+  target_ver="${target_tag#v}"
+  if [ "$force" -eq 0 ] && ! semver_gt "$target_ver" "$current_ver"; then
+    rm -rf "$work_dir"
+    echo "Already up to date (v${current_ver})."
+    return 0
+  fi
+
+  if [ -n "$base_ov" ]; then
+    base_url="${base_ov%/}"
+  else
+    base_url="https://github.com/${repo}/releases/download/${target_tag}"
+  fi
+
+  local proto="=https"
+  if [ -n "$base_ov" ]; then
+    proto="=http,https"
+  fi
+
+  echo "==> Downloading ${sum_name} for Blood OS ${target_tag} (${variant})..."
+  curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 15 --max-time 60 -o "$work_dir/${sum_name}" "${base_url}/${sum_name}"
+
+  local asset root_name app_name
+  if [ "$plat" = "linux_x86_64" ]; then
+    local use_deb=0
+    if [ "${BLOOD_PORTABLE:-0}" != "1" ] && [ "$(id -u)" -eq 0 ] && command -v apt-get >/dev/null 2>&1; then
+      if [[ "$SELF_DIR" == /opt/hero-blood* ]] || [[ "$BIN_DIR" == /opt/hero-blood* ]]; then
+        use_deb=1
+      fi
+    fi
+    if [ "$use_deb" -eq 1 ]; then
+      if [ "$variant" = "standard" ]; then
+        asset="hero-blood_${target_ver}_amd64.deb"
+      else
+        asset="hero-blood-lite_${target_ver}_amd64.deb"
+      fi
+    else
+      if [ "$variant" = "standard" ]; then
+        root_name="hero-blood-${target_ver}-linux-x86_64"
+      else
+        root_name="hero-blood-lite-${target_ver}-linux-x86_64"
+      fi
+      asset="${root_name}.tar.gz"
+    fi
+  else
+    if [ "$variant" = "standard" ]; then
+      app_name="Hero Blood.app"
+      asset="Hero-Blood-${target_ver}-macos-arm64.tar.gz"
+    else
+      app_name="Hero Blood Lite.app"
+      asset="Hero-Blood-Lite-${target_ver}-macos-arm64.tar.gz"
+    fi
+  fi
+
+  echo "==> Downloading ${asset}..."
+  curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 15 --max-time 600 -o "$work_dir/${asset}" "${base_url}/${asset}"
+
+  local expected actual
+  expected="$(awk -v f="$asset" '$2 == f || $2 == ("*" f) { print $1; exit }' "$work_dir/${sum_name}")"
+  if [ -z "$expected" ]; then
+    rm -rf "$work_dir"
+    echo "ERROR: ${sum_name} missing entry for ${asset}" >&2
+    return 1
+  fi
+  actual="$(compute_sha256 "$work_dir/${asset}")"
+  if [ "$actual" != "$expected" ]; then
+    rm -rf "$work_dir"
+    echo "ERROR: SHA256 mismatch for ${asset} (expected ${expected}, got ${actual})" >&2
+    return 1
+  fi
+  echo "    SHA256 verified: ${asset}"
+
+  local old_bin_dir="$BIN_DIR"
+  local new_bin_dir=""
+  local pre_daemons=""
+  local _svc _dpid
+  for _svc in hbiz hplanner hfoundry hcommunicator; do
+    while IFS= read -r _dpid; do
+      [ -n "$_dpid" ] && pre_daemons="${pre_daemons}${_svc}:${_dpid} "
+    done < <(find_bundle_daemon_pids "$_svc" "$old_bin_dir" "$old_bin_dir")
+  done
+
+  if [ "$plat" = "linux_x86_64" ]; then
+    if [[ "$asset" == *.deb ]]; then
+      echo "==> Installing ${asset}..."
+      apt-get install -y "$work_dir/${asset}"
+      new_bin_dir="/opt/hero-blood/bin"
+    else
+      local target_opt_dir="$HOME/.local/opt/hero-blood"
+      if [ -x "$SELF_DIR/bin/hnav" ] && [ -w "$SELF_DIR" ] && [ -w "$(dirname "$SELF_DIR")" ] && [[ "$SELF_DIR" != /opt/hero-blood* ]]; then
+        target_opt_dir="$SELF_DIR"
+      fi
+      local bin_link_dir="$HOME/.local/bin"
+      local xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+      local app_menu_dir="$xdg_data/applications"
+      local icon_dir="$xdg_data/icons/hicolor"
+      mkdir -p "$(dirname "$target_opt_dir")" "$bin_link_dir" "$app_menu_dir" "$icon_dir"
+
+      tar -xzf "$work_dir/${asset}" -C "$work_dir"
+      [ -d "$work_dir/${root_name}" ] || { rm -rf "$work_dir"; echo "ERROR: ${asset} missing ${root_name}" >&2; return 1; }
+
+      rm -rf "${target_opt_dir}.old"
+      if [ -e "$target_opt_dir" ]; then
+        mv "$target_opt_dir" "${target_opt_dir}.old"
+      fi
+      if ! mv "$work_dir/${root_name}" "$target_opt_dir"; then
+        [ -e "${target_opt_dir}.old" ] && mv "${target_opt_dir}.old" "$target_opt_dir"
+        rm -rf "$work_dir"
+        echo "ERROR: failed to install bundle to $target_opt_dir" >&2
+        return 1
+      fi
+      rm -rf "${target_opt_dir}.old"
+
+      ln -sf "$target_opt_dir/hero-blood-launch" "$bin_link_dir/hero-blood-launch"
+      ln -sf "$target_opt_dir/hero-blood-launch" "$bin_link_dir/heroblood"
+      ln -sf "$target_opt_dir/hero-blood-launch" "$bin_link_dir/bloodos"
+      if [ -d "$target_opt_dir/share/icons/hicolor" ]; then
+        cp -R "$target_opt_dir/share/icons/hicolor/." "$icon_dir/" 2>/dev/null || true
+        command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$icon_dir" >/dev/null 2>&1 || true
+      fi
+      if [ -d "$target_opt_dir/share/applications" ]; then
+        local df base
+        for df in "$target_opt_dir/share/applications"/*.desktop; do
+          [ -f "$df" ] || continue
+          base="$(basename "$df")"
+          sed "s|^Exec=hero-blood-launch$|Exec=$bin_link_dir/hero-blood-launch|; s|^Exec=\\([^/]\\)|Exec=$target_opt_dir/bin/\\1|" "$df" > "$app_menu_dir/${base}.new"
+          chmod 0644 "$app_menu_dir/${base}.new"
+          mv -f "$app_menu_dir/${base}.new" "$app_menu_dir/$base"
+        done
+      fi
+      cat > "$app_menu_dir/hero-blood-navigator.desktop.new" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Hero Blood Navigator
+Comment=Local Hero in Blood with Offline Voice (STT + TTS)
+Exec=$bin_link_dir/hero-blood-launch
+Icon=hero-blood-navigator
+Terminal=false
+Categories=Utility;Office;Development;
+StartupNotify=true
+StartupWMClass=hnav
+EOF
+      chmod 0644 "$app_menu_dir/hero-blood-navigator.desktop.new"
+      mv -f "$app_menu_dir/hero-blood-navigator.desktop.new" "$app_menu_dir/hero-blood-navigator.desktop"
+      command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$app_menu_dir" >/dev/null 2>&1 || true
+      new_bin_dir="$target_opt_dir/bin"
+    fi
+  else
+    local app_parent=""
+    if [[ "$SELF_DIR" == *.app/Contents/MacOS ]]; then
+      local cur_app
+      cur_app="$(cd "$SELF_DIR/../.." && pwd)"
+      local cur_parent
+      cur_parent="$(dirname "$cur_app")"
+      if [ -w "$cur_parent" ]; then
+        app_parent="$cur_parent"
+      fi
+    fi
+    if [ -z "$app_parent" ]; then
+      if [ -w "/Applications" ]; then
+        app_parent="/Applications"
+      else
+        app_parent="$HOME/Applications"
+        mkdir -p "$app_parent"
+      fi
+    fi
+    tar -xzf "$work_dir/${asset}" -C "$work_dir"
+    [ -d "$work_dir/${app_name}" ] || { rm -rf "$work_dir"; echo "ERROR: ${asset} missing ${app_name}" >&2; return 1; }
+    rm -rf "$app_parent/${app_name}.old"
+    if [ -e "$app_parent/${app_name}" ]; then
+      mv "$app_parent/${app_name}" "$app_parent/${app_name}.old"
+    fi
+    if ! mv "$work_dir/${app_name}" "$app_parent/${app_name}"; then
+      [ -e "$app_parent/${app_name}.old" ] && mv "$app_parent/${app_name}.old" "$app_parent/${app_name}"
+      rm -rf "$work_dir"
+      echo "ERROR: failed to install bundle to $app_parent/$app_name" >&2
+      return 1
+    fi
+    rm -rf "$app_parent/${app_name}.old"
+    local bin_link_dir="$HOME/.local/bin"
+    mkdir -p "$bin_link_dir"
+    ln -sf "$app_parent/$app_name/Contents/MacOS/hero-blood-launch" "$bin_link_dir/hero-blood-launch"
+    ln -sf "$app_parent/$app_name/Contents/MacOS/hero-blood-launch" "$bin_link_dir/heroblood"
+    ln -sf "$app_parent/$app_name/Contents/MacOS/hero-blood-launch" "$bin_link_dir/bloodos"
+    new_bin_dir="$app_parent/$app_name/Contents/MacOS"
+  fi
+
+  rm -rf "$work_dir"
+  refresh_bundled_daemons "$old_bin_dir" "$new_bin_dir" "$pre_daemons"
+  echo "Updated Blood OS to v${target_ver}."
+}
+
 case "${1:-}" in
   -h|--help|help)
     cat <<'EOF'
 Usage:
   heroblood                        Launch Blood Navigator
+  heroblood --version              Print installed Blood OS version
+  heroblood self-update [--force]  Update Blood OS to the latest release
   heroblood list-apps              List Marketplace apps and installed state
   heroblood install <id...>        Install app(s) from Marketplace (--all for all)
   heroblood uninstall <id>         Uninstall a Marketplace app
   heroblood [hnav flags...]        Launch hnav with extra flags (e.g. --dark, --light)
 EOF
+    exit 0
+    ;;
+  --version|-v)
+    if [ -x "$BIN_DIR/hnav" ]; then
+      raw_ver="$(LD_LIBRARY_PATH="${LIB_DIR:+$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" "$BIN_DIR/hnav" --version 2>/dev/null || true)"
+      if [ -n "$raw_ver" ]; then
+        printf '%s\n' "$raw_ver"
+        exit 0
+      fi
+    fi
+    if [ -n "${VERSION_FILE:-}" ] && [ -f "$VERSION_FILE" ]; then
+      file_ver="$(tr -d '[:space:]' < "$VERSION_FILE")"
+      if [ -n "$file_ver" ]; then
+        printf 'Blood OS v%s\n' "${file_ver#v}"
+        exit 0
+      fi
+    fi
+    echo "Blood OS (unknown version)"
+    exit 0
+    ;;
+  self-update|--self-update)
+    shift
+    cmd_self_update "$@"
     exit 0
     ;;
   list-apps)

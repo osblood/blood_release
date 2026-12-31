@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/osblood/blood_release/development/get.sh | sh
 # Options (env vars):
 #   BLOOD_VARIANT=standard|lite     Default: standard
-#   BLOOD_VERSION=latest|v0.1.16    Default: latest
+#   BLOOD_VERSION=latest|v0.1.17    Default: latest
 #   BLOOD_PORTABLE=0|1              Force portable tarball install in ~/.local/opt/hero-blood (Linux)
 #   BLOOD_BASE_URL=<url>            Override download base URL (e.g. local test server or mirror)
 #   BLOOD_CLEAR_QUARANTINE=0|1      macOS: clear com.apple.quarantine after install (default: 0)
@@ -67,11 +67,16 @@ sha256_of() {
 fetch_file() {
   url="$1"
   out="$2"
+  progress="${3:-0}"
   proto="=https"
   if [ -n "$BASE_URL_OVERRIDE" ]; then
     proto="=http,https"
   fi
-  curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 15 --max-time 600 -o "$out" "$url"
+  if [ "$progress" = "1" ] && [ -t 2 ]; then
+    curl -fL --progress-bar --proto "$proto" --max-redirs 5 --connect-timeout 15 --max-time 600 -o "$out" "$url"
+  else
+    curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 15 --max-time 600 -o "$out" "$url"
+  fi
 }
 
 resolve_tag() {
@@ -83,14 +88,14 @@ resolve_tag() {
     return 0
   fi
   if [ -n "$BASE_URL_OVERRIDE" ]; then
-    if fetch_file "${BASE_URL_OVERRIDE%/}/SHA256SUMS.txt" "$WORK_DIR/sums_probe.txt" 2>/dev/null; then
+    if fetch_file "${BASE_URL_OVERRIDE%/}/SHA256SUMS.txt" "$WORK_DIR/sums_probe.txt" 0 2>/dev/null; then
       ver="$(sed -n 's/.*hero-blood_\([0-9][0-9.]*\)_amd64\.deb.*/\1/p' "$WORK_DIR/sums_probe.txt" | head -n 1)"
       if [ -n "$ver" ]; then
         printf 'v%s\n' "$ver"
         return 0
       fi
     fi
-    printf 'ERROR: set BLOOD_VERSION=v0.1.16 when using BLOOD_BASE_URL without GitHub API\n' >&2
+    printf 'ERROR: set BLOOD_VERSION=v0.1.17 when using BLOOD_BASE_URL without GitHub API\n' >&2
     exit 1
   fi
   api_url="https://api.github.com/repos/${REPO}/releases/latest"
@@ -103,6 +108,7 @@ resolve_tag() {
   printf '%s\n' "$tag"
 }
 
+printf '==> Checking latest Blood OS release...\n'
 TAG="$(resolve_tag)"
 VER="${TAG#v}"
 if [ -n "$BASE_URL_OVERRIDE" ]; then
@@ -118,7 +124,7 @@ else
 fi
 
 printf '==> Installing Blood OS %s (%s, %s)\n' "$TAG" "$VARIANT" "$PLATFORM"
-fetch_file "${BASE_URL}/${SUM_NAME}" "$WORK_DIR/${SUM_NAME}"
+fetch_file "${BASE_URL}/${SUM_NAME}" "$WORK_DIR/${SUM_NAME}" 0
 
 verify_asset_sha256() {
   asset="$1"
@@ -150,8 +156,11 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
     else
       ASSET="hero-blood-lite_${VER}_amd64.deb"
     fi
-    fetch_file "${BASE_URL}/${ASSET}" "$WORK_DIR/${ASSET}"
+    printf '==> Downloading %s...\n' "$ASSET"
+    fetch_file "${BASE_URL}/${ASSET}" "$WORK_DIR/${ASSET}" 1
+    printf '==> Verifying SHA256 checksum...\n'
     verify_asset_sha256 "$ASSET" "$WORK_DIR/${ASSET}"
+    printf '==> Extracting & installing...\n'
     if [ "$(id -u)" -eq 0 ]; then
       apt-get update -qq || true
       apt-get install -y "$WORK_DIR/${ASSET}"
@@ -159,6 +168,7 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
       sudo apt-get update -qq || true
       sudo apt-get install -y "$WORK_DIR/${ASSET}"
     fi
+    printf '==> Updating desktop launcher & icons...\n'
     if [ -f "$HOME/.local/share/applications/hero-blood-navigator.desktop" ]; then
       rm -f "$HOME/.local/share/applications/hero-blood-navigator.desktop"
       command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
@@ -170,8 +180,11 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
       ROOT_NAME="hero-blood-lite-${VER}-linux-x86_64"
     fi
     ASSET="${ROOT_NAME}.tar.gz"
-    fetch_file "${BASE_URL}/${ASSET}" "$WORK_DIR/${ASSET}"
+    printf '==> Downloading %s...\n' "$ASSET"
+    fetch_file "${BASE_URL}/${ASSET}" "$WORK_DIR/${ASSET}" 1
+    printf '==> Verifying SHA256 checksum...\n'
     verify_asset_sha256 "$ASSET" "$WORK_DIR/${ASSET}"
+    printf '==> Extracting & installing...\n'
 
     OPT_DIR="$HOME/.local/opt/hero-blood"
     BIN_LINK_DIR="$HOME/.local/bin"
@@ -181,6 +194,7 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
     tar -xzf "$WORK_DIR/${ASSET}" -C "$WORK_DIR"
     rm -rf "$OPT_DIR"
     mv "$WORK_DIR/${ROOT_NAME}" "$OPT_DIR"
+    printf '==> Updating desktop launcher & icons...\n'
     ln -sf "$OPT_DIR/hero-blood-launch" "$BIN_LINK_DIR/hero-blood-launch"
     ln -sf "$OPT_DIR/hero-blood-launch" "$BIN_LINK_DIR/heroblood"
     ln -sf "$OPT_DIR/hero-blood-launch" "$BIN_LINK_DIR/bloodos"
@@ -223,8 +237,11 @@ else
     APP_NAME="Hero Blood Lite.app"
     ASSET="Hero-Blood-Lite-${VER}-macos-arm64.tar.gz"
   fi
-  fetch_file "${BASE_URL}/${ASSET}" "$WORK_DIR/${ASSET}"
+  printf '==> Downloading %s...\n' "$ASSET"
+  fetch_file "${BASE_URL}/${ASSET}" "$WORK_DIR/${ASSET}" 1
+  printf '==> Verifying SHA256 checksum...\n'
   verify_asset_sha256 "$ASSET" "$WORK_DIR/${ASSET}"
+  printf '==> Extracting & installing...\n'
 
   if [ -w "/Applications" ]; then
     APP_PARENT="/Applications"
@@ -235,6 +252,8 @@ else
   tar -xzf "$WORK_DIR/${ASSET}" -C "$WORK_DIR"
   rm -rf "$APP_PARENT/$APP_NAME"
   mv "$WORK_DIR/$APP_NAME" "$APP_PARENT/$APP_NAME"
+
+  printf '==> Updating desktop launcher & icons...\n'
 
   BIN_LINK_DIR="$HOME/.local/bin"
   mkdir -p "$BIN_LINK_DIR"
