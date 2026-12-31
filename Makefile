@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.9
+VERSION    := 0.1.10
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -43,7 +43,7 @@ help: ## Show available targets
 ##@ Packaging
 package-linux: package-deb package-tarball sha256sums ## Build Standard & Lite Linux packages (.deb, .tar.gz, SHA256SUMS.txt)
 
-package-deb: ## Build Standard (hero-blood_0.1.9_amd64.deb) and Lite (hero-blood-lite_0.1.9_amd64.deb)
+package-deb: ## Build Standard (hero-blood_0.1.10_amd64.deb) and Lite (hero-blood-lite_0.1.10_amd64.deb)
 	@set -euo pipefail; \
 	mkdir -p "$(DIST_DIR)"; \
 	for variant in standard lite; do \

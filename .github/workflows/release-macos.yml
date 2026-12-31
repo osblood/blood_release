@@ -111,7 +111,7 @@ jobs:
           clone_repo blood_lib blood_lib
           clone_repo PoraUI poraui
           git -C "$PARENT_DIR/poraui" fetch --depth 1 origin v0.2.0-blood-0.0.26:v0.2.0-blood-0.0.26
-          for repo in blood_oschema blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_navigator blood_voice; do
+          for repo in blood_oschema blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_proc blood_navigator blood_voice; do
             clone_repo "$repo" "$repo"
           done
 
@@ -121,12 +121,11 @@ jobs:
           export PATH="$HOME/.local/blood:$HOME/hero/bin:$PATH"
           make -C ../blood_navigator setup
           make -C ../blood_oschema generator install
-          # blood_proc currently emits Linux-only pipe2; include it on macOS once macOS pipe support lands.
-          for repo in blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_navigator blood_voice; do
+          for repo in blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_proc blood_navigator blood_voice; do
             echo "==> Building and installing $repo"
             make -C "../$repo" install
           done
-          for b in hnav hoffice hbiz hbiz_ui hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hvoice htts; do
+          for b in hnav hoffice hbiz hbiz_ui hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts; do
             test -x "$HOME/hero/bin/$b" || { echo "ERROR: missing $HOME/hero/bin/$b" >&2; exit 1; }
           done
           ls -lh "$HOME/hero/bin"
