@@ -159,6 +159,10 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
       sudo apt-get update -qq || true
       sudo apt-get install -y "$WORK_DIR/${ASSET}"
     fi
+    if [ -f "$HOME/.local/share/applications/hero-blood-navigator.desktop" ]; then
+      rm -f "$HOME/.local/share/applications/hero-blood-navigator.desktop"
+      command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+    fi
   else
     if [ "$VARIANT" = "standard" ]; then
       ROOT_NAME="hero-blood-${VER}-linux-x86_64"
@@ -171,14 +175,35 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
 
     OPT_DIR="$HOME/.local/opt/hero-blood"
     BIN_LINK_DIR="$HOME/.local/bin"
-    mkdir -p "$HOME/.local/opt" "$BIN_LINK_DIR"
+    APP_MENU_DIR="$HOME/.local/share/applications"
+    ICON_DIR="$HOME/.local/share/icons/hicolor"
+    mkdir -p "$HOME/.local/opt" "$BIN_LINK_DIR" "$APP_MENU_DIR" "$ICON_DIR"
     tar -xzf "$WORK_DIR/${ASSET}" -C "$WORK_DIR"
     rm -rf "$OPT_DIR"
     mv "$WORK_DIR/${ROOT_NAME}" "$OPT_DIR"
     ln -sf "$OPT_DIR/hero-blood-launch" "$BIN_LINK_DIR/hero-blood-launch"
     ln -sf "$OPT_DIR/hero-blood-launch" "$BIN_LINK_DIR/heroblood"
     ln -sf "$OPT_DIR/hero-blood-launch" "$BIN_LINK_DIR/bloodos"
+    if [ -d "$OPT_DIR/share/icons/hicolor" ]; then
+      cp -R "$OPT_DIR/share/icons/hicolor/." "$ICON_DIR/" 2>/dev/null || true
+      command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$ICON_DIR" >/dev/null 2>&1 || true
+    fi
+    cat > "$APP_MENU_DIR/hero-blood-navigator.desktop" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Hero Blood Navigator
+Comment=Local Hero in Blood with Offline Voice (STT + TTS)
+Exec=$BIN_LINK_DIR/hero-blood-launch
+Icon=hero-blood-navigator
+Terminal=false
+Categories=Utility;Office;Development;
+StartupNotify=true
+StartupWMClass=hnav
+EOF
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APP_MENU_DIR" >/dev/null 2>&1 || true
     printf '    Installed portable Blood OS to %s\n' "$OPT_DIR"
+    printf '    Updated desktop app menu entry: %s/hero-blood-navigator.desktop\n' "$APP_MENU_DIR"
     printf '    Linked %s/heroblood (ensure %s is in PATH)\n' "$BIN_LINK_DIR" "$BIN_LINK_DIR"
   fi
 else
