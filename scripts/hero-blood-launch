@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Zero-terminal desktop launcher for Local Hero in Blood.
+# Zero-terminal desktop launcher and CLI app manager for Local Hero in Blood (Apache-2.0).
 # Safely parses allowlisted keys from ~/.config/hero-blood/openrouter.env as pure data,
 # ensures local services are running without exporting OpenRouter keys into them,
 # discovers bundled offline voice models if present, and launches hnav.
+# Also provides: list-apps | install <id...> | install --all | uninstall <id>.
 set -euo pipefail
 
 resolve_self_dir() {
@@ -40,6 +41,584 @@ else
   BUNDLED_VOICE_DIR="/opt/hero-blood/share/voice"
 fi
 
+# ---------------------------------------------------------------------------
+# CLI App Store commands: list-apps | install | uninstall
+# ---------------------------------------------------------------------------
+host_platform_key() {
+  local os arch
+  os="$(uname -s)"
+  arch="$(uname -m)"
+  if [ "$os" = "Darwin" ] && [ "$arch" = "arm64" ]; then
+    echo "macos_arm64"
+  elif [ "$os" = "Linux" ] && [ "$arch" = "x86_64" ]; then
+    echo "linux_x86_64"
+  else
+    echo "ERROR: unsupported platform $os/$arch" >&2
+    return 1
+  fi
+}
+
+compute_sha256() {
+  local file="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$file" | awk '{print $1}'
+  else
+    shasum -a 256 "$file" | awk '{print $1}'
+  fi
+}
+
+fetch_manifest_to() {
+  local url="$1"
+  local dest="$2"
+  local part="${dest}.part"
+  rm -f "$part"
+  if [[ "$url" == file://* ]]; then
+    local local_path="${url#file://}"
+    [ -f "$local_path" ] || { echo "ERROR: manifest not found at $local_path" >&2; return 1; }
+    cp "$local_path" "$part"
+  elif [ -f "$url" ]; then
+    cp "$url" "$part"
+  else
+    local proto="=https"
+    if [ -n "${HERO_APPS_MANIFEST_URL:-}" ]; then
+      proto="=http,https"
+    fi
+    curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 10 --max-time 60 -o "$part" "$url"
+  fi
+  [ -s "$part" ] || { rm -f "$part"; echo "ERROR: empty apps manifest from $url" >&2; return 1; }
+  mv -f "$part" "$dest"
+}
+
+manifest_local_dir() {
+  local url="$1"
+  if [[ "$url" == file://* ]]; then
+    dirname "${url#file://}"
+  elif [ -f "$url" ]; then
+    dirname "$url"
+  else
+    echo ""
+  fi
+}
+
+# Parse apps-manifest.json with core Perl (zero external modules; works in minimal containers & macOS).
+# Outputs tab-separated lines: id<TAB>name<TAB>category<TAB>version<TAB>bundled<TAB>bins_csv<TAB>launch_bin<TAB>asset<TAB>url<TAB>sha256<TAB>size_bytes<TAB>summary
+parse_manifest_tsv() {
+  local manifest_file="$1"
+  local plat_key="$2"
+  perl -Mstrict -Mwarnings -e '
+    my ($path, $plat) = @ARGV;
+    open my $fh, "<:raw", $path or die "open $path: $!\n";
+    local $/;
+    my $s = <$fh>;
+    close $fh;
+
+    my $pos = 0;
+    my $len = length($s);
+    my $skip_ws = sub {
+      while ($pos < $len && substr($s, $pos, 1) =~ /[ \t\r\n]/) { $pos++; }
+    };
+    my ($parse_val, $parse_str, $parse_arr, $parse_obj);
+    $parse_str = sub {
+      $skip_ws->();
+      die "expected string at $pos\n" unless substr($s, $pos, 1) eq "\"";
+      $pos++;
+      my $out = "";
+      while ($pos < $len) {
+        my $c = substr($s, $pos, 1);
+        $pos++;
+        if ($c eq "\"") { return $out; }
+        if ($c eq "\\") {
+          my $e = substr($s, $pos, 1);
+          $pos++;
+          if    ($e eq "n") { $out .= "\n"; }
+          elsif ($e eq "r") { $out .= "\r"; }
+          elsif ($e eq "t") { $out .= "\t"; }
+          elsif ($e eq "b") { $out .= "\b"; }
+          elsif ($e eq "f") { $out .= "\f"; }
+          elsif ($e eq "u") {
+            my $hex = substr($s, $pos, 4);
+            $pos += 4;
+            $out .= chr(hex($hex));
+          } else { $out .= $e; }
+        } else {
+          $out .= $c;
+        }
+      }
+      die "unterminated string\n";
+    };
+    $parse_arr = sub {
+      $skip_ws->();
+      die "expected [ at $pos\n" unless substr($s, $pos, 1) eq "[";
+      $pos++;
+      my @arr;
+      $skip_ws->();
+      if (substr($s, $pos, 1) eq "]") { $pos++; return \@arr; }
+      while ($pos < $len) {
+        push @arr, $parse_val->();
+        $skip_ws->();
+        my $c = substr($s, $pos, 1);
+        $pos++;
+        last if $c eq "]";
+        die "expected , in array at $pos\n" unless $c eq ",";
+      }
+      return \@arr;
+    };
+    $parse_obj = sub {
+      $skip_ws->();
+      die "expected { at $pos\n" unless substr($s, $pos, 1) eq "{";
+      $pos++;
+      my %obj;
+      $skip_ws->();
+      if (substr($s, $pos, 1) eq "}") { $pos++; return \%obj; }
+      while ($pos < $len) {
+        my $k = $parse_str->();
+        $skip_ws->();
+        die "expected : at $pos\n" unless substr($s, $pos, 1) eq ":";
+        $pos++;
+        $obj{$k} = $parse_val->();
+        $skip_ws->();
+        my $c = substr($s, $pos, 1);
+        $pos++;
+        last if $c eq "}";
+        die "expected , in object at $pos\n" unless $c eq ",";
+      }
+      return \%obj;
+    };
+    $parse_val = sub {
+      $skip_ws->();
+      my $c = substr($s, $pos, 1);
+      return $parse_obj->() if $c eq "{";
+      return $parse_arr->() if $c eq "[";
+      return $parse_str->() if $c eq "\"";
+      if (substr($s, $pos, 4) eq "true")  { $pos += 4; return 1; }
+      if (substr($s, $pos, 5) eq "false") { $pos += 5; return 0; }
+      if (substr($s, $pos, 4) eq "null")  { $pos += 4; return undef; }
+      if (substr($s, $pos) =~ /^(-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/) {
+        $pos += length($1);
+        return $1 + 0;
+      }
+      die "unexpected token at $pos: " . substr($s, $pos, 20) . "\n";
+    };
+
+    my $root = $parse_val->();
+    my $apps = $root->{apps} || [];
+    for my $a (@$apps) {
+      my $p = ($a->{platforms} || {})->{$plat};
+      next unless $p;
+      my $id = $a->{id} // "";
+      my $name = $a->{name} // $id;
+      my $cat = $a->{category} // "Other";
+      my $ver = $a->{version} // "";
+      my $bundled = $a->{bundled_in_os} ? "1" : "0";
+      my $bins = join(",", @{$a->{bins} || []});
+      my $lbin = $a->{launch_bin} // "";
+      my $asset = $p->{asset} // "";
+      my $url = $p->{url} // "";
+      my $sha = $p->{sha256} // "";
+      my $sz = $p->{size_bytes} // 0;
+      my $sum = $a->{summary} // "";
+      $sum =~ s/[\t\r\n]+/ /g;
+      print join("\t", $id, $name, $cat, $ver, $bundled, $bins, $lbin, $asset, $url, $sha, $sz, $sum), "\n";
+    }
+  ' "$manifest_file" "$plat_key"
+}
+
+format_mb() {
+  local bytes="$1"
+  awk -v b="$bytes" 'BEGIN { printf "%.1f MB", b / (1024.0 * 1024.0) }'
+}
+
+record_installed_app() {
+  local installed_json="$1"
+  local app_id="$2"
+  local app_name="$3"
+  local app_cat="$4"
+  local app_ver="$5"
+  local bins_csv="$6"
+  local launch_bin="$7"
+  local sha256="$8"
+  perl -Mstrict -Mwarnings -e '
+    my ($file, $id, $name, $cat, $ver, $bins_csv, $lbin, $sha) = @ARGV;
+    my @entries;
+    if (-f $file) {
+      open my $fh, "<:utf8", $file or die $!;
+      local $/; my $raw = <$fh>; close $fh;
+      while ($raw =~ /\{\s*"id"\s*:\s*"([^"]+)"(.*?)\}/gs) {
+        my ($eid, $body) = ($1, $2);
+        next if $eid eq $id;
+        my ($ename) = ($body =~ /"name"\s*:\s*"([^"]*)"/);
+        my ($ecat)  = ($body =~ /"category"\s*:\s*"([^"]*)"/);
+        my ($ever)  = ($body =~ /"version"\s*:\s*"([^"]*)"/);
+        my ($elbin) = ($body =~ /"launch_bin"\s*:\s*"([^"]*)"/);
+        my ($esha)  = ($body =~ /"sha256"\s*:\s*"([^"]*)"/);
+        my ($ebins_raw) = ($body =~ /"bins"\s*:\s*\[([^\]]*)\]/s);
+        my @ebins;
+        if (defined $ebins_raw) {
+          while ($ebins_raw =~ /"([^"]+)"/g) { push @ebins, $1; }
+        }
+        push @entries, {
+          id => $eid, name => $ename // $eid, category => $ecat // "Other",
+          version => $ever // "", bins => \@ebins, launch_bin => $elbin // "", sha256 => $esha // ""
+        };
+      }
+    }
+    my @new_bins = grep { length($_) > 0 } split(/,/, $bins_csv);
+    push @entries, {
+      id => $id, name => $name, category => $cat, version => $ver,
+      bins => \@new_bins, launch_bin => $lbin, sha256 => $sha
+    };
+    my $esc = sub { my $x = shift // ""; $x =~ s/\\/\\\\/g; $x =~ s/"/\\"/g; return $x; };
+    my $tmp = "$file.new";
+    open my $out, ">:utf8", $tmp or die $!;
+    print $out "{\n  \"schema_version\": 1,\n  \"apps\": [\n";
+    for my $i (0 .. $#entries) {
+      my $e = $entries[$i];
+      my $bstr = join(", ", map { "\"" . $esc->($_) . "\"" } @{$e->{bins}});
+      my $comma = ($i < $#entries) ? "," : "";
+      print $out "    {\n";
+      print $out "      \"id\": \"" . $esc->($e->{id}) . "\",\n";
+      print $out "      \"name\": \"" . $esc->($e->{name}) . "\",\n";
+      print $out "      \"category\": \"" . $esc->($e->{category}) . "\",\n";
+      print $out "      \"version\": \"" . $esc->($e->{version}) . "\",\n";
+      print $out "      \"bins\": [$bstr],\n";
+      print $out "      \"launch_bin\": \"" . $esc->($e->{launch_bin}) . "\",\n";
+      print $out "      \"sha256\": \"" . $esc->($e->{sha256}) . "\"\n";
+      print $out "    }$comma\n";
+    }
+    print $out "  ]\n}\n";
+    close $out;
+    rename $tmp, $file or die $!;
+  ' "$installed_json" "$app_id" "$app_name" "$app_cat" "$app_ver" "$bins_csv" "$launch_bin" "$sha256"
+}
+
+remove_installed_app_record() {
+  local installed_json="$1"
+  local target_id="$2"
+  perl -Mstrict -Mwarnings -e '
+    my ($file, $id) = @ARGV;
+    exit 0 unless -f $file;
+    open my $fh, "<:utf8", $file or die $!;
+    local $/; my $raw = <$fh>; close $fh;
+    my @entries;
+    my %keep_bins;
+    my @target_bins;
+    while ($raw =~ /\{\s*"id"\s*:\s*"([^"]+)"(.*?)\}/gs) {
+      my ($eid, $body) = ($1, $2);
+      my ($ename) = ($body =~ /"name"\s*:\s*"([^"]*)"/);
+      my ($ecat)  = ($body =~ /"category"\s*:\s*"([^"]*)"/);
+      my ($ever)  = ($body =~ /"version"\s*:\s*"([^"]*)"/);
+      my ($elbin) = ($body =~ /"launch_bin"\s*:\s*"([^"]*)"/);
+      my ($esha)  = ($body =~ /"sha256"\s*:\s*"([^"]*)"/);
+      my ($ebins_raw) = ($body =~ /"bins"\s*:\s*\[([^\]]*)\]/s);
+      my @ebins;
+      if (defined $ebins_raw) {
+        while ($ebins_raw =~ /"([^"]+)"/g) { push @ebins, $1; }
+      }
+      if ($eid eq $id) {
+        @target_bins = @ebins;
+        next;
+      }
+      for my $b (@ebins) { $keep_bins{$b} = 1; }
+      push @entries, {
+        id => $eid, name => $ename // $eid, category => $ecat // "Other",
+        version => $ever // "", bins => \@ebins, launch_bin => $elbin // "", sha256 => $esha // ""
+      };
+    }
+    my $esc = sub { my $x = shift // ""; $x =~ s/\\/\\\\/g; $x =~ s/"/\\"/g; return $x; };
+    my $tmp = "$file.new";
+    open my $out, ">:utf8", $tmp or die $!;
+    print $out "{\n  \"schema_version\": 1,\n  \"apps\": [\n";
+    for my $i (0 .. $#entries) {
+      my $e = $entries[$i];
+      my $bstr = join(", ", map { "\"" . $esc->($_) . "\"" } @{$e->{bins}});
+      my $comma = ($i < $#entries) ? "," : "";
+      print $out "    {\n";
+      print $out "      \"id\": \"" . $esc->($e->{id}) . "\",\n";
+      print $out "      \"name\": \"" . $esc->($e->{name}) . "\",\n";
+      print $out "      \"category\": \"" . $esc->($e->{category}) . "\",\n";
+      print $out "      \"version\": \"" . $esc->($e->{version}) . "\",\n";
+      print $out "      \"bins\": [$bstr],\n";
+      print $out "      \"launch_bin\": \"" . $esc->($e->{launch_bin}) . "\",\n";
+      print $out "      \"sha256\": \"" . $esc->($e->{sha256}) . "\"\n";
+      print $out "    }$comma\n";
+    }
+    print $out "  ]\n}\n";
+    close $out;
+    rename $tmp, $file or die $!;
+    for my $b (@target_bins) {
+      print "$b\n" unless $keep_bins{$b};
+    }
+  ' "$installed_json" "$target_id"
+}
+
+is_app_installed_in_record() {
+  local installed_json="$1"
+  local app_id="$2"
+  [ -f "$installed_json" ] && grep -q "\"id\": \"${app_id}\"" "$installed_json"
+}
+
+installed_app_version() {
+  local installed_json="$1"
+  local app_id="$2"
+  [ -f "$installed_json" ] || return 0
+  perl -Mstrict -Mwarnings -e '
+    my ($file, $id) = @ARGV;
+    open my $fh, "<:utf8", $file or exit 0;
+    local $/; my $raw = <$fh>; close $fh;
+    while ($raw =~ /\{\s*"id"\s*:\s*"([^"]+)"(.*?)\}/gs) {
+      next unless $1 eq $id;
+      if ($2 =~ /"version"\s*:\s*"([^"]*)"/) { print $1; }
+      last;
+    }
+  ' "$installed_json" "$app_id"
+}
+
+bins_all_present() {
+  local bins_csv="$1"
+  local install_bin_dir="$2"
+  local opt_bin_dir="${HERO_OPT_BIN:-/opt/hero-blood/bin}"
+  local b
+  IFS=',' read -r -a arr <<< "$bins_csv"
+  for b in "${arr[@]}"; do
+    [ -n "$b" ] || continue
+    if [ ! -x "$install_bin_dir/$b" ] && [ ! -x "$BIN_DIR/$b" ] && [ ! -x "$opt_bin_dir/$b" ]; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+cmd_list_apps() {
+  local plat manifest_url var_apps manifest_file installed_json
+  plat="$(host_platform_key)"
+  manifest_url="${HERO_APPS_MANIFEST_URL:-https://github.com/osblood/blood_release/releases/latest/download/apps-manifest.json}"
+  var_apps="${HERO_VAR:-${PATH_VAR:-$HOME/hero/var}}/apps"
+  mkdir -p "$var_apps"
+  manifest_file="$var_apps/apps-manifest.json"
+  installed_json="$var_apps/installed.json"
+  local install_bin_dir="${HERO_INSTALL_BIN:-$HOME/hero/bin}"
+
+  fetch_manifest_to "$manifest_url" "$manifest_file"
+
+  printf "%-16s %-22s %-14s %-10s %-12s %s\n" "ID" "NAME" "CATEGORY" "SIZE" "STATUS" "SUMMARY"
+  printf "%-16s %-22s %-14s %-10s %-12s %s\n" "--" "----" "--------" "----" "------" "-------"
+  while IFS=$'\t' read -r aid aname acat aver abun abins albin aasset aurl asha asz asum; do
+    [ -n "$aid" ] || continue
+    local sz_str status_str
+    sz_str="$(format_mb "$asz")"
+    if is_app_installed_in_record "$installed_json" "$aid" && bins_all_present "$abins" "$install_bin_dir"; then
+      local cur_v
+      cur_v="$(installed_app_version "$installed_json" "$aid")"
+      if [ -n "$cur_v" ] && [ "$cur_v" != "$aver" ]; then
+        status_str="update($cur_v->$aver)"
+      else
+        status_str="installed"
+      fi
+    elif [ "$abun" = "1" ] && bins_all_present "$abins" "$install_bin_dir"; then
+      status_str="bundled"
+    elif bins_all_present "$abins" "$install_bin_dir"; then
+      status_str="installed"
+    else
+      status_str="available"
+    fi
+    printf "%-16s %-22s %-14s %-10s %-12s %s\n" "$aid" "$aname" "$acat" "$sz_str" "$status_str" "$asum"
+  done < <(parse_manifest_tsv "$manifest_file" "$plat")
+}
+
+install_one_app() {
+  local aid="$1" aname="$2" acat="$3" aver="$4" abins="$5" albin="$6" aasset="$7" aurl="$8" asha="$9" asz="${10}"
+  local local_dir="${11}" var_apps="${12}" install_bin_dir="${13}" installed_json="${14}"
+
+  local dl_dir="$var_apps/downloads"
+  local stage_dir="$var_apps/stage-$aid"
+  mkdir -p "$dl_dir" "$install_bin_dir"
+  rm -rf "$stage_dir"
+  local part_tar="$dl_dir/${aasset}.part"
+  rm -f "$part_tar"
+
+  echo "==> Installing $aname ($aid $aver, $(format_mb "$asz"))..."
+  if [ -n "$local_dir" ] && [ -f "$local_dir/$aasset" ]; then
+    cp "$local_dir/$aasset" "$part_tar"
+  elif [[ "$aurl" == file://* ]]; then
+    local local_tar="${aurl#file://}"
+    [ -f "$local_tar" ] || { echo "ERROR: missing local tarball $local_tar" >&2; return 1; }
+    cp "$local_tar" "$part_tar"
+  else
+    local proto="=https"
+    if [ -n "${HERO_APPS_MANIFEST_URL:-}" ]; then
+      proto="=http,https"
+    fi
+    curl -fsSL --proto "$proto" --max-redirs 5 --connect-timeout 10 --max-time 300 -o "$part_tar" "$aurl"
+  fi
+
+  local got_sha
+  got_sha="$(compute_sha256 "$part_tar")"
+  if [ "$got_sha" != "$asha" ]; then
+    rm -f "$part_tar"
+    echo "ERROR: SHA256 mismatch for $aasset! Expected $asha, got $got_sha. Refusing to extract." >&2
+    return 1
+  fi
+
+  mkdir -p "$stage_dir"
+  tar -xzf "$part_tar" -C "$stage_dir"
+  rm -f "$part_tar"
+
+  [ -d "$stage_dir/bin" ] || { rm -rf "$stage_dir"; echo "ERROR: $aasset missing bin/ directory" >&2; return 1; }
+  local b
+  IFS=',' read -r -a arr <<< "$abins"
+  for b in "${arr[@]}"; do
+    [ -n "$b" ] || continue
+    [ -f "$stage_dir/bin/$b" ] || { rm -rf "$stage_dir"; echo "ERROR: $aasset missing bin/$b" >&2; return 1; }
+    chmod +x "$stage_dir/bin/$b"
+    cp "$stage_dir/bin/$b" "$install_bin_dir/${b}.new"
+    chmod +x "$install_bin_dir/${b}.new"
+    mv -f "$install_bin_dir/${b}.new" "$install_bin_dir/$b"
+  done
+  rm -rf "$stage_dir"
+  record_installed_app "$installed_json" "$aid" "$aname" "$acat" "$aver" "$abins" "$albin" "$asha"
+  echo "    Installed $aname into $install_bin_dir"
+}
+
+cmd_install_apps() {
+  if [ "$#" -eq 0 ]; then
+    echo "Usage: heroblood install <app_id> [<app_id2> ...] | heroblood install --all" >&2
+    return 1
+  fi
+  local install_all=0
+  local targets=()
+  local arg
+  for arg in "$@"; do
+    if [ "$arg" = "--all" ]; then
+      install_all=1
+    else
+      targets+=("$arg")
+    fi
+  done
+  if [ "$install_all" = 0 ] && [ "${#targets[@]}" -eq 0 ]; then
+    echo "ERROR: specify at least one app id or --all" >&2
+    return 1
+  fi
+
+  local plat manifest_url var_apps manifest_file installed_json install_bin_dir local_dir
+  plat="$(host_platform_key)"
+  manifest_url="${HERO_APPS_MANIFEST_URL:-https://github.com/osblood/blood_release/releases/latest/download/apps-manifest.json}"
+  var_apps="${HERO_VAR:-${PATH_VAR:-$HOME/hero/var}}/apps"
+  mkdir -p "$var_apps"
+  manifest_file="$var_apps/apps-manifest.json"
+  installed_json="$var_apps/installed.json"
+  install_bin_dir="${HERO_INSTALL_BIN:-$HOME/hero/bin}"
+  local_dir="$(manifest_local_dir "$manifest_url")"
+
+  fetch_manifest_to "$manifest_url" "$manifest_file"
+
+  local rows=()
+  local line
+  while IFS= read -r line; do
+    [ -n "$line" ] && rows+=("$line")
+  done < <(parse_manifest_tsv "$manifest_file" "$plat")
+
+  local matched=0
+  if [ "$install_all" = 1 ]; then
+    for line in "${rows[@]}"; do
+      IFS=$'\t' read -r aid aname acat aver abun abins albin aasset aurl asha asz asum <<< "$line"
+      if [ "$abun" = "1" ] && bins_all_present "$abins" "$install_bin_dir"; then
+        continue
+      fi
+      if is_app_installed_in_record "$installed_json" "$aid" && bins_all_present "$abins" "$install_bin_dir"; then
+        local cur_v
+        cur_v="$(installed_app_version "$installed_json" "$aid")"
+        if [ "$cur_v" = "$aver" ]; then
+          continue
+        fi
+      fi
+      install_one_app "$aid" "$aname" "$acat" "$aver" "$abins" "$albin" "$aasset" "$aurl" "$asha" "$asz" "$local_dir" "$var_apps" "$install_bin_dir" "$installed_json"
+      matched=$((matched + 1))
+    done
+    if [ "$matched" -eq 0 ]; then
+      echo "All available apps are already installed and up to date."
+    fi
+    return 0
+  fi
+
+  local tid
+  for tid in "${targets[@]}"; do
+    local found=0
+    for line in "${rows[@]}"; do
+      IFS=$'\t' read -r aid aname acat aver abun abins albin aasset aurl asha asz asum <<< "$line"
+      if [ "$aid" = "$tid" ]; then
+        install_one_app "$aid" "$aname" "$acat" "$aver" "$abins" "$albin" "$aasset" "$aurl" "$asha" "$asz" "$local_dir" "$var_apps" "$install_bin_dir" "$installed_json"
+        found=1
+        matched=$((matched + 1))
+        break
+      fi
+    done
+    if [ "$found" -eq 0 ]; then
+      echo "ERROR: unknown app id '$tid' (run 'heroblood list-apps' to see available ids)" >&2
+      return 1
+    fi
+  done
+}
+
+cmd_uninstall_app() {
+  if [ "$#" -ne 1 ]; then
+    echo "Usage: heroblood uninstall <app_id>" >&2
+    return 1
+  fi
+  local tid="$1"
+  local var_apps installed_json install_bin_dir manifest_file
+  var_apps="${HERO_VAR:-${PATH_VAR:-$HOME/hero/var}}/apps"
+  installed_json="$var_apps/installed.json"
+  manifest_file="$var_apps/apps-manifest.json"
+  install_bin_dir="${HERO_INSTALL_BIN:-$HOME/hero/bin}"
+
+  if [ -f "$manifest_file" ]; then
+    local plat
+    plat="$(host_platform_key)"
+    while IFS=$'\t' read -r aid aname acat aver abun abins _rest; do
+      if [ "$aid" = "$tid" ] && [ "$abun" = "1" ] && ! is_app_installed_in_record "$installed_json" "$tid"; then
+        echo "ERROR: '$tid' is bundled in Blood OS and cannot be uninstalled." >&2
+        return 1
+      fi
+    done < <(parse_manifest_tsv "$manifest_file" "$plat")
+  fi
+
+  if ! is_app_installed_in_record "$installed_json" "$tid"; then
+    echo "ERROR: '$tid' is not user-installed (check $installed_json)." >&2
+    return 1
+  fi
+
+  local b
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    if [ -e "$install_bin_dir/$b" ]; then
+      rm -f "$install_bin_dir/$b"
+      echo "    Removed $install_bin_dir/$b"
+    fi
+  done < <(remove_installed_app_record "$installed_json" "$tid")
+  echo "Uninstalled $tid."
+}
+
+case "${1:-}" in
+  list-apps)
+    shift
+    cmd_list_apps "$@"
+    exit 0
+    ;;
+  install)
+    shift
+    cmd_install_apps "$@"
+    exit 0
+    ;;
+  uninstall)
+    shift
+    cmd_uninstall_app "$@"
+    exit 0
+    ;;
+esac
+
+# ---------------------------------------------------------------------------
+# Default Desktop Launcher (hnav + local background services)
+# ---------------------------------------------------------------------------
 export PATH="$BIN_DIR:$PATH"
 if [ "$(uname -s)" = "Darwin" ]; then
   for d in "$FRAMEWORKS_DIR" "$LIB_DIR" "${HERO_UI_HOME:-$HOME/.local/blood-ui}/wgpu/lib"; do

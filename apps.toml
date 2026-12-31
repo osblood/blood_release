@@ -1,0 +1,173 @@
+# Standalone per-app catalog for Local Hero in Blood (Apache-2.0).
+# Used by scripts/package_apps.sh to build app-<id>-<version>-<platform>.tar.gz and apps-manifest.json.
+
+[[apps]]
+id = "office"
+name = "Blood Office"
+category = "Core"
+summary = "Native word processor, spreadsheet, and presentation suite."
+repo = "blood_office"
+bins = ["hoffice"]
+launch_bin = "hoffice"
+bundled_in_os = true
+
+[[apps]]
+id = "business"
+name = "Blood Business"
+category = "Core"
+summary = "CRM, deals, contracts, books, people, and invoices service and studio."
+repo = "blood_business"
+bins = ["hbiz", "hbiz_ui"]
+launch_bin = "hbiz_ui"
+bundled_in_os = true
+
+[[apps]]
+id = "planner"
+name = "Blood Planner"
+category = "Core"
+summary = "Projects, boards, milestones, SWOT analysis, and time tracking."
+repo = "blood_planner"
+bins = ["hplanner", "hplanner_ui"]
+launch_bin = "hplanner_ui"
+bundled_in_os = true
+
+[[apps]]
+id = "foundry"
+name = "Blood Foundry"
+category = "Core"
+summary = "Local SQLite-backed code repository, issues, and sync server."
+repo = "blood_foundry"
+bins = ["hfoundry", "hfoundry_ui"]
+launch_bin = "hfoundry_ui"
+bundled_in_os = true
+
+[[apps]]
+id = "communicator"
+name = "Blood Communicator"
+category = "Core"
+summary = "Local-first messaging service and native desktop chat window."
+repo = "blood_communicator"
+bins = ["hcommunicator", "hchat"]
+launch_bin = "hchat"
+bundled_in_os = true
+
+[[apps]]
+id = "proc"
+name = "Blood Proc"
+category = "Core"
+summary = "Local service supervision, one-shot jobs, and process lifecycle manager."
+repo = "blood_proc"
+bins = ["hproc"]
+launch_bin = "hproc"
+bundled_in_os = true
+
+[[apps]]
+id = "lab"
+name = "Blood Lab"
+category = "Core"
+summary = "Workstation CLI and service management studio in Blood."
+repo = "blood_lab"
+bins = ["hlab", "hlab_ui"]
+launch_bin = "hlab_ui"
+bundled_in_os = true
+
+[[apps]]
+id = "voice"
+name = "Blood Voice"
+category = "Core"
+summary = "Pure-Blood offline speech-to-text (hvoice) and text-to-speech (htts)."
+repo = "blood_voice"
+bins = ["hvoice", "htts"]
+launch_bin = "hvoice"
+bundled_in_os = true
+
+[[apps]]
+id = "photo"
+name = "Blood Photo"
+category = "Creative"
+summary = "Native non-destructive raster photo editor and imaging service."
+repo = "blood_photo"
+bins = ["hphoto", "hphoto_ui"]
+launch_bin = "hphoto_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "vector"
+name = "Blood Vector"
+category = "Creative"
+summary = "Native vector graphics editor, bezier paths, and SVG studio."
+repo = "blood_vector"
+bins = ["hvector", "hvector_ui"]
+launch_bin = "hvector_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "cad"
+name = "Blood CAD"
+category = "Creative"
+summary = "Parametric 2D sketching and 3D solid modeling CAD studio."
+repo = "blood_cad"
+bins = ["hcad", "hcad_ui"]
+launch_bin = "hcad_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "film"
+name = "Blood Film"
+category = "Creative"
+summary = "Non-linear video editor with timeline, color grading, and audio mixing."
+repo = "blood_film"
+bins = ["hfilm", "hfilm_ui"]
+launch_bin = "hfilm_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "music"
+name = "Blood Music"
+category = "Creative"
+summary = "Local-first music creation studio, ABC score editor, and multi-stem mixing."
+repo = "blood_music"
+bins = ["hmusic", "hmusic_ui"]
+launch_bin = "hmusic_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "video_director"
+name = "Blood Video Director"
+category = "Creative"
+summary = "Multi-track video director with transcript editing, captions, and effects."
+repo = "blood_video_director"
+bins = ["hvideo", "hvideo_ui"]
+optional_bins = ["hvideo_ui"]
+launch_bin = "hvideo_ui"
+bundled_in_os = false
+
+[[apps]]
+id = "db"
+name = "Blood DB"
+category = "Infrastructure"
+summary = "Encrypted keys, streams, graphs, ontologies, and vectors database service."
+repo = "blood_db"
+bins = ["hdb"]
+launch_bin = "hdb"
+bundled_in_os = false
+
+[[apps]]
+id = "embedder"
+name = "Blood Embedder"
+category = "Infrastructure"
+summary = "Local text embeddings, reranking, entities, and semantic clustering service."
+repo = "blood_embedder"
+bins = ["hembed"]
+launch_bin = "hembed"
+bundled_in_os = false
+
+[[apps]]
+id = "indexer"
+name = "Blood Indexer"
+category = "Infrastructure"
+summary = "Fast full-text search index service and CLI."
+repo = "blood_indexer"
+bins = ["hindex"]
+launch_bin = "hindex"
+bundled_in_os = false

@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.11
+VERSION    := 0.1.12
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -32,7 +32,7 @@ BINS := hnav hoffice hbiz hbiz_ui hfoundry hfoundry_ui hplanner hplanner_ui hcom
 VOICE_STT_FILES := en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz
 VOICE_TTS_FILES := config.json tokenizer.json default-voice.safetensors model.q8.gguf
 
-.PHONY: help package-linux package-deb package-tarball package-macos check-macos-packager test-e2e clean push
+.PHONY: help package-linux package-deb package-tarball package-apps package-macos check-macos-packager test-e2e clean push
 
 help: ## Show available targets
 	@echo "$(PKG_STD) / $(PKG_LITE) $(VERSION): Local Hero in Blood (Apache-2.0)"
@@ -43,7 +43,7 @@ help: ## Show available targets
 ##@ Packaging
 package-linux: package-deb package-tarball sha256sums ## Build Standard & Lite Linux packages (.deb, .tar.gz, SHA256SUMS.txt)
 
-package-deb: ## Build Standard (hero-blood_0.1.11_amd64.deb) and Lite (hero-blood-lite_0.1.11_amd64.deb)
+package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-blood-lite_$(VERSION)_amd64.deb)
 	@set -euo pipefail; \
 	mkdir -p "$(DIST_DIR)"; \
 	for variant in standard lite; do \
@@ -229,17 +229,28 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 	  ls -lh "$$tarfile"; \
 	done
 
+package-apps: ## Build standalone per-app binary tarballs and dist/apps-manifest.json
+	@HERO_BIN="$(BIN_DIR)" VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_apps.sh"
+
 package-macos: ## Build Standard & Lite macOS arm64 .app bundles (Darwin arm64)
 	@HERO_BIN="$(BIN_DIR)" HERO_VOICE_MODELS_DIR="$(VOICE_DIR)" BLOOD_UI_HOME="$(UI_HOME)" VERSION="$(VERSION)" VARIANT="$(or $(VARIANT),all)" bash "$(CURDIR)/scripts/package_macos.sh"
 
 sha256sums: ## Write dist/SHA256SUMS.txt for all Linux release artifacts
 	@set -euo pipefail; \
 	mkdir -p "$(DIST_DIR)"; \
-	(cd "$(DIST_DIR)" && sha256sum \
-	  "$(PKG_STD)_$(VERSION)_$(DEB_ARCH).deb" \
-	  "$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb" \
-	  "$(TAR_STD_ROOT).tar.gz" \
-	  "$(TAR_LITE_ROOT).tar.gz" > SHA256SUMS.txt); \
+	(cd "$(DIST_DIR)" && { \
+	  SUM_FILES=( \
+	    "$(PKG_STD)_$(VERSION)_$(DEB_ARCH).deb" \
+	    "$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb" \
+	    "$(TAR_STD_ROOT).tar.gz" \
+	    "$(TAR_LITE_ROOT).tar.gz" \
+	  ); \
+	  shopt -s nullglob; \
+	  for f in app-*-$(VERSION)-$(TAR_ARCH).tar.gz apps-manifest.json; do \
+	    SUM_FILES+=("$$f"); \
+	  done; \
+	  sha256sum "$${SUM_FILES[@]}" > SHA256SUMS.txt; \
+	}); \
 	cat "$(DIST_DIR)/SHA256SUMS.txt"
 
 check-macos-packager: ## Dry-run macOS packager syntax, Standard+Lite bundle layout, and Info.plist XML check

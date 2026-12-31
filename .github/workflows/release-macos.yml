@@ -105,7 +105,7 @@ jobs:
             local local_name="$2"
             local dest="$PARENT_DIR/$local_name"
             rm -rf "$dest"
-            git clone --depth 1 --branch development "https://github.com/osblood/${remote_name}.git" "$dest"
+            GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch development "https://github.com/osblood/${remote_name}.git" "$dest"
           }
 
           clone_repo blood_lib blood_lib
@@ -113,6 +113,9 @@ jobs:
           git -C "$PARENT_DIR/poraui" fetch --depth 1 origin v0.2.0-blood-0.0.26:v0.2.0-blood-0.0.26
           for repo in blood_oschema blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_proc blood_navigator blood_voice; do
             clone_repo "$repo" "$repo"
+          done
+          for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_db blood_embedder blood_indexer; do
+            clone_repo "$repo" "$repo" || echo "WARN: skipped optional clone $repo"
           done
 
       - name: Setup Blood UI and build bundled binaries
@@ -127,6 +130,12 @@ jobs:
           done
           for b in hnav hoffice hbiz hbiz_ui hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts; do
             test -x "$HOME/hero/bin/$b" || { echo "ERROR: missing $HOME/hero/bin/$b" >&2; exit 1; }
+          done
+          for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_db blood_embedder blood_indexer; do
+            if [ -d "../$repo" ]; then
+              echo "==> Best-effort build and install $repo"
+              make -C "../$repo" install || echo "WARN: optional macOS build failed for $repo (continuing)"
+            fi
           done
           ls -lh "$HOME/hero/bin"
 
@@ -149,6 +158,24 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$VERSION" bash scripts/package_macos.sh
+
+      - name: Package per-app macOS arm64 tarballs and merge apps-manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          VERSION="$VERSION" HERO_BIN="$HOME/hero/bin" bash scripts/package_apps.sh
+          mkdir -p target/merge-manifest
+          if gh release download "$TAG" -p "apps-manifest.json" -D target/merge-manifest --repo "${{ github.repository }}" 2>/dev/null; then
+            bash scripts/package_apps.sh --merge-manifests \
+              target/merge-manifest/apps-manifest.json \
+              dist/apps-manifest-macos-arm64.json \
+              dist/apps-manifest.json
+          else
+            cp dist/apps-manifest-macos-arm64.json dist/apps-manifest.json
+          fi
+          rm -rf target/merge-manifest
 
       - name: Run macOS artifact and offline voice smoke checks
         run: |
@@ -224,6 +251,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          APP_TARS=(dist/app-*-"${VERSION}"-macos-arm64.tar.gz)
           gh release upload "$TAG" \
             "dist/Hero-Blood-${VERSION}-macos-arm64.dmg" \
             "dist/Hero-Blood-${VERSION}-macos-arm64.zip" \
@@ -232,5 +261,8 @@ jobs:
             "dist/Hero-Blood-Lite-${VERSION}-macos-arm64.zip" \
             "dist/Hero-Blood-Lite-${VERSION}-macos-arm64.tar.gz" \
             "dist/SHA256SUMS-macos-arm64.txt" \
+            "dist/apps-manifest-macos-arm64.json" \
+            "dist/apps-manifest.json" \
+            "${APP_TARS[@]}" \
             --repo "${{ github.repository }}" \
             --clobber
