@@ -138,7 +138,7 @@ chmod 0600 "$ISO_HOME/.config/hero-blood/openrouter.env"
 
 iso_run HERO_OPENROUTER_ENV="$ISO_HOME/.config/hero-blood/openrouter.env" bash "$RUN" --services-only
 sleep 1
-for s in blood_foundry blood_planner blood_communicator; do
+for s in blood_foundry hero_planner blood_communicator; do
   test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock" >&2; exit 1; }
   echo "   PASS: live isolated socket $ISO_SOCK_ROOT/$s/rpc_bin.sock"
 done
@@ -272,7 +272,7 @@ if [ -x "$LAUNCH_BIN" ]; then
     "$LAUNCH_BIN" --scene settings --snap "$LAUNCH_SNAP"
   test -s "$LAUNCH_SNAP" || { echo "FAIL: hero-blood-launch did not render settings snapshot" >&2; exit 1; }
   echo "   PASS: hero-blood-launch rendered settings snapshot ($LAUNCH_SNAP) without openrouter.env"
-  for s in blood_foundry blood_planner blood_communicator; do
+  for s in blood_foundry hero_planner blood_communicator; do
     test -S "$ISO_SOCK_ROOT/$s/rpc_bin.sock" || { echo "FAIL: missing $ISO_SOCK_ROOT/$s/rpc_bin.sock after hero-blood-launch" >&2; exit 1; }
   done
   for svc in hfoundry hplanner hcommunicator; do

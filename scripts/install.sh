@@ -14,6 +14,7 @@ REPOS=(
   blood_lib
   blood_oschema
   blood_lab
+  blood_proc
   blood_office
   blood_planner
   blood_communicator
@@ -54,10 +55,22 @@ fi
 echo "==> Building blood_oschema generator"
 make -C "$CODE_DIR/blood_oschema" generator
 
-for repo in blood_lab blood_office blood_planner blood_communicator blood_foundry blood_voice blood_navigator; do
+for repo in blood_lab blood_proc blood_office blood_planner blood_communicator blood_foundry blood_voice blood_navigator; do
   echo "==> Building and installing $repo"
   make -C "$CODE_DIR/$repo" build install
 done
 
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$SELF_DIR/hero-blood-launch" ]; then
+  install -m 0755 "$SELF_DIR/hero-blood-launch" "$BIN_DIR/hero-blood-launch"
+  ln -sf "hero-blood-launch" "$BIN_DIR/heroblood"
+  ln -sf "hero-blood-launch" "$BIN_DIR/bloodos"
+  if [ -w /usr/local/bin ]; then
+    ln -sf "$BIN_DIR/hero-blood-launch" /usr/local/bin/hero-blood-launch
+    ln -sf "$BIN_DIR/hero-blood-launch" /usr/local/bin/heroblood
+    ln -sf "$BIN_DIR/hero-blood-launch" /usr/local/bin/bloodos
+  fi
+fi
+
 echo "==> Local Hero in Blood installed in $BIN_DIR"
-ls -1 "$BIN_DIR" | grep -E '^(hnav|hlab|hoffice|hplanner|hcommunicator|hchat|hmail|hcal|hcontacts|hfoundry|hvoice|htts)' || true
+ls -1 "$BIN_DIR" | grep -E '^(hnav|hlab|hproc|hoffice|hplanner|hcommunicator|hchat|hmail|hcal|hcontacts|hfoundry|hvoice|htts|hero-blood-launch|heroblood|bloodos)' || true

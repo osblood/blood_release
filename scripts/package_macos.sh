@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.5}"
+VERSION="${VERSION:-0.1.6}"
 VARIANT="${VARIANT:-all}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 VOICE_DIR="${HERO_VOICE_MODELS_DIR:-${PATH_VAR:-$HOME/hero/var}/voice}"
@@ -25,6 +25,7 @@ BINS=(
   hchat
   hlab
   hlab_ui
+  hproc
   hvoice
   htts
 )
@@ -118,6 +119,8 @@ stage_common_bundle() {
   mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Frameworks" "$app_dir/Contents/Resources"
   write_info_plist "$app_dir/Contents/Info.plist" "$display_name" "$bundle_id"
   install -m 0755 "$ROOT_DIR/scripts/hero-blood-launch" "$app_dir/Contents/MacOS/hero-blood-launch"
+  ln -sf "hero-blood-launch" "$app_dir/Contents/MacOS/heroblood"
+  ln -sf "hero-blood-launch" "$app_dir/Contents/MacOS/bloodos"
   install -m 0644 "$ROOT_DIR/LICENSE" "$app_dir/Contents/Resources/LICENSE"
   install -m 0644 "$ROOT_DIR/NOTICE" "$app_dir/Contents/Resources/NOTICE"
   install -m 0644 "$ROOT_DIR/README.md" "$app_dir/Contents/Resources/README.md"
@@ -173,6 +176,8 @@ if [ "${1:-}" = "--check" ]; then
     stage_common_bundle "$CHECK_DIR/$v/$APP_NAME" "$BUNDLE_NAME" "$BUNDLE_ID"
     validate_plist "$CHECK_DIR/$v/$APP_NAME/Contents/Info.plist" "$BUNDLE_ID" "$BUNDLE_NAME"
     test -x "$CHECK_DIR/$v/$APP_NAME/Contents/MacOS/hero-blood-launch"
+    test -L "$CHECK_DIR/$v/$APP_NAME/Contents/MacOS/heroblood"
+    test -L "$CHECK_DIR/$v/$APP_NAME/Contents/MacOS/bloodos"
     for res in LICENSE NOTICE README.md openrouter.env.example hero-blood-navigator.svg hero-blood-navigator.png; do
       test -f "$CHECK_DIR/$v/$APP_NAME/Contents/Resources/$res"
     done

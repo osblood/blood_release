@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.5
+VERSION    := 0.1.6
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -27,7 +27,7 @@ DEB_LITE   := $(DIST_DIR)/$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb
 TAR_STD    := $(DIST_DIR)/$(TAR_STD_ROOT).tar.gz
 TAR_LITE   := $(DIST_DIR)/$(TAR_LITE_ROOT).tar.gz
 
-BINS := hnav hoffice hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hvoice htts
+BINS := hnav hoffice hfoundry hfoundry_ui hplanner hplanner_ui hcommunicator hchat hlab hlab_ui hproc hvoice htts
 
 VOICE_STT_FILES := en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz
 VOICE_TTS_FILES := config.json tokenizer.json default-voice.safetensors model.q8.gguf
@@ -41,9 +41,9 @@ help: ## Show available targets
 	  /^[a-z][a-z0-9-]*:.*## / {printf "  make %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ##@ Packaging
-package-linux: package-deb package-tarball ## Build Standard & Lite Linux packages (.deb and .tar.gz)
+package-linux: package-deb package-tarball sha256sums ## Build Standard & Lite Linux packages (.deb, .tar.gz, SHA256SUMS.txt)
 
-package-deb: ## Build Standard (hero-blood_0.1.5_amd64.deb) and Lite (hero-blood-lite_0.1.5_amd64.deb)
+package-deb: ## Build Standard (hero-blood_0.1.6_amd64.deb) and Lite (hero-blood-lite_0.1.6_amd64.deb)
 	@set -euo pipefail; \
 	mkdir -p "$(DIST_DIR)"; \
 	for variant in standard lite; do \
@@ -102,6 +102,8 @@ package-deb: ## Build Standard (hero-blood_0.1.5_amd64.deb) and Lite (hero-blood
 	  fi; \
 	  install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$$stage/opt/hero-blood/bin/hero-blood-launch"; \
 	  ln -sf "/opt/hero-blood/bin/hero-blood-launch" "$$stage/usr/local/bin/hero-blood-launch"; \
+	  ln -sf "/opt/hero-blood/bin/hero-blood-launch" "$$stage/usr/local/bin/heroblood"; \
+	  ln -sf "/opt/hero-blood/bin/hero-blood-launch" "$$stage/usr/local/bin/bloodos"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$$stage/usr/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$$stage/usr/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$$stage/usr/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
@@ -146,9 +148,10 @@ package-deb: ## Build Standard (hero-blood_0.1.5_amd64.deb) and Lite (hero-blood
 	    " Self-contained local Hero workspace written in Blood 0.0.28 with zero" \
 	    " external Hero cloud dependencies. Includes Hero Navigator (hnav), Office" \
 	    " (hoffice), Foundry (hfoundry/hfoundry_ui), Planner (hplanner/hplanner_ui)," \
-	    " Communicator (hcommunicator/hchat), Lab (hlab/hlab_ui), pure-Blood" \
-	    " offline STT (hvoice) and Gradium Phonon 31M TTS (htts), plus the" \
-	    " zero-terminal desktop launcher (hero-blood-launch)." \
+	    " Communicator (hcommunicator/hchat), Lab (hlab/hlab_ui), Process Manager" \
+	    " (hproc), pure-Blood offline STT (hvoice) and Gradium Phonon 31M TTS" \
+	    " (htts), plus the zero-terminal desktop launcher (heroblood / bloodos /" \
+	    " hero-blood-launch)." \
 	    "$$extra_desc" \
 	    " Licensed under the Apache License, Version 2.0 (Apache-2.0)." \
 	    > "$$stage/DEBIAN/control"; \
@@ -209,7 +212,11 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 	    done; \
 	  fi; \
 	  install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$$stage/$$root/hero-blood-launch"; \
+	  ln -sf "hero-blood-launch" "$$stage/$$root/heroblood"; \
+	  ln -sf "hero-blood-launch" "$$stage/$$root/bloodos"; \
 	  install -m 0755 "$(CURDIR)/scripts/hero-blood-launch" "$$stage/$$root/bin/hero-blood-launch"; \
+	  ln -sf "hero-blood-launch" "$$stage/$$root/bin/heroblood"; \
+	  ln -sf "hero-blood-launch" "$$stage/$$root/bin/bloodos"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$$stage/$$root/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$$stage/$$root/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$$stage/$$root/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
@@ -224,6 +231,16 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 
 package-macos: ## Build Standard & Lite macOS arm64 .app bundles (Darwin arm64)
 	@HERO_BIN="$(BIN_DIR)" HERO_VOICE_MODELS_DIR="$(VOICE_DIR)" BLOOD_UI_HOME="$(UI_HOME)" VERSION="$(VERSION)" VARIANT="$(or $(VARIANT),all)" bash "$(CURDIR)/scripts/package_macos.sh"
+
+sha256sums: ## Write dist/SHA256SUMS.txt for all Linux release artifacts
+	@set -euo pipefail; \
+	mkdir -p "$(DIST_DIR)"; \
+	(cd "$(DIST_DIR)" && sha256sum \
+	  "$(PKG_STD)_$(VERSION)_$(DEB_ARCH).deb" \
+	  "$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb" \
+	  "$(TAR_STD_ROOT).tar.gz" \
+	  "$(TAR_LITE_ROOT).tar.gz" > SHA256SUMS.txt); \
+	cat "$(DIST_DIR)/SHA256SUMS.txt"
 
 check-macos-packager: ## Dry-run macOS packager syntax, Standard+Lite bundle layout, and Info.plist XML check
 	@VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_macos.sh" --check
@@ -248,6 +265,8 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	  grep -q "/usr/share/doc/$$pkg/NOTICE" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/share/doc/$$pkg/copyright" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/local/bin/hero-blood-launch" <<<"$$DEB_LIST"; \
+	  grep -q "/usr/local/bin/heroblood" <<<"$$DEB_LIST"; \
+	  grep -q "/usr/local/bin/bloodos" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/share/applications/hero-blood-navigator.desktop" <<<"$$DEB_LIST"; \
 	  if [ "$$mode" = "standard" ]; then \
 	    grep -q "/opt/hero-blood/share/voice/en-es-it-pt.tzf.gz" <<<"$$DEB_LIST"; \
@@ -263,12 +282,18 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	echo "==> Verifying Standard and Lite .tar.gz archives"; \
 	TAR_STD_LIST="$$(tar -tzf "$(TAR_STD)")"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hnav" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bin/hproc" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/heroblood" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bloodos" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hvoice" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/htts" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/voice/en-es-it-pt.tzf.gz" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/voice/phonon-31m-en/model.q8.gguf" <<<"$$TAR_STD_LIST"; \
 	TAR_LITE_LIST="$$(tar -tzf "$(TAR_LITE)")"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hnav" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bin/hproc" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/heroblood" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bloodos" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hvoice" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/htts" <<<"$$TAR_LITE_LIST"; \
 	if grep -q "share/voice/" <<<"$$TAR_LITE_LIST"; then echo "ERROR: Lite tarball must not bundle voice weights" >&2; exit 1; fi; \
@@ -280,6 +305,8 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	tar -xzf "$(TAR_STD)" -C "$$TEST_DIR"; \
 	EXTRACTED_BIN="$$TEST_DIR/$(TAR_STD_ROOT)/bin"; \
 	test -x "$$TEST_DIR/$(TAR_STD_ROOT)/hero-blood-launch"; \
+	test -L "$$TEST_DIR/$(TAR_STD_ROOT)/heroblood"; \
+	test -L "$$TEST_DIR/$(TAR_STD_ROOT)/bloodos"; \
 	echo "==> Verifying extracted Standard hnav and hero-blood-launch --debug ui_check"; \
 	HERO_BIN="$$EXTRACTED_BIN" HERO_HNAV="$$EXTRACTED_BIN/hnav" HERO_LAUNCH="$$TEST_DIR/$(TAR_STD_ROOT)/hero-blood-launch" HERO_BUNDLE_MODE="standard" bash "$(CURDIR)/scripts/test_e2e.sh"; \
 	echo "PASS: blood_release Standard & Lite packages and E2E verification complete"
