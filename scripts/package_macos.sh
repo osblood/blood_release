@@ -25,7 +25,6 @@ BINS=(
   hchat
   hlab
   hlab_ui
-  hproc
   hvoice
   htts
 )
