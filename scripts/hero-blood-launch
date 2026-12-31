@@ -474,6 +474,26 @@ install_one_app() {
     chmod +x "$install_bin_dir/${b}.new"
     mv -f "$install_bin_dir/${b}.new" "$install_bin_dir/$b"
   done
+  if [ "$(uname -s)" = "Linux" ] && [ -d "$stage_dir/share" ]; then
+    local xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    if [ -d "$stage_dir/share/icons/hicolor" ]; then
+      mkdir -p "$xdg_data/icons/hicolor"
+      cp -R "$stage_dir/share/icons/hicolor/." "$xdg_data/icons/hicolor/" 2>/dev/null || true
+      command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$xdg_data/icons/hicolor" >/dev/null 2>&1 || true
+    fi
+    if [ -d "$stage_dir/share/applications" ]; then
+      mkdir -p "$xdg_data/applications"
+      local df base
+      for df in "$stage_dir/share/applications"/*.desktop; do
+        [ -f "$df" ] || continue
+        base="$(basename "$df")"
+        sed "s|^Exec=\\([^/]\\)|Exec=${install_bin_dir}/\\1|" "$df" > "$xdg_data/applications/${base}.new"
+        chmod 0644 "$xdg_data/applications/${base}.new"
+        mv -f "$xdg_data/applications/${base}.new" "$xdg_data/applications/$base"
+      done
+      command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$xdg_data/applications" >/dev/null 2>&1 || true
+    fi
+  fi
   rm -rf "$stage_dir"
   record_installed_app "$installed_json" "$aid" "$aname" "$acat" "$aver" "$abins" "$albin" "$asha"
   echo "    Installed $aname into $install_bin_dir"
@@ -595,6 +615,14 @@ cmd_uninstall_app() {
       echo "    Removed $install_bin_dir/$b"
     fi
   done < <(remove_installed_app_record "$installed_json" "$tid")
+  if [ "$(uname -s)" = "Linux" ]; then
+    local xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    local desk_slug="$tid"
+    [ "$tid" = "video_director" ] && desk_slug="video"
+    [ "$tid" = "communicator" ] && desk_slug="chat"
+    rm -f "$xdg_data/applications/hero-blood-${desk_slug}.desktop"
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$xdg_data/applications" >/dev/null 2>&1 || true
+  fi
   echo "Uninstalled $tid."
 }
 

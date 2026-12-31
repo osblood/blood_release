@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.15
+VERSION    := 0.1.16
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -110,6 +110,11 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$$stage/opt/hero-blood/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$$stage/opt/hero-blood/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$$stage/opt/hero-blood/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
+	  python3 "$(CURDIR)/scripts/generate_app_icons.py" \
+	    --svg-dir "$$stage/usr/share/icons/hicolor/scalable/apps" \
+	    --desktop-dir "$$stage/usr/share/applications" \
+	    --exec-prefix "/usr/local/bin"; \
+	  cp -a "$$stage/usr/share/icons/hicolor/scalable/apps/hero-blood-"*.svg "$$stage/opt/hero-blood/share/icons/hicolor/scalable/apps/"; \
 	  bash "$(CURDIR)/scripts/collect_books.sh" "$$stage/opt/hero-blood/share/books"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/opt/hero-blood/LICENSE"; \
 	  install -m 0644 "$(CURDIR)/NOTICE" "$$stage/opt/hero-blood/NOTICE"; \
@@ -131,6 +136,21 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	    'StartupWMClass=hnav' \
 	    > "$$stage/usr/share/applications/hero-blood-navigator.desktop"; \
 	  chmod 0644 "$$stage/usr/share/applications/hero-blood-navigator.desktop"; \
+	  printf '%s\n' \
+	    '[Desktop Entry]' \
+	    'Version=1.0' \
+	    'Type=Application' \
+	    'Name=Hero Blood Navigator' \
+	    "Comment=$$summary" \
+	    'Exec=/usr/local/bin/hero-blood-launch' \
+	    'Icon=hero-blood-navigator' \
+	    'Terminal=false' \
+	    'NoDisplay=true' \
+	    'Categories=Utility;Office;Development;' \
+	    'StartupNotify=true' \
+	    'StartupWMClass=blood-navigator' \
+	    > "$$stage/usr/share/applications/blood-navigator.desktop"; \
+	  chmod 0644 "$$stage/usr/share/applications/blood-navigator.desktop"; \
 	  INSTALLED_KB=$$(du -sk "$$stage/opt" | awk '{print $$1}'); \
 	  printf '%s\n' \
 	    "Package: $$pkg" \
@@ -188,6 +208,7 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 	  stage="$(STAGE_TAR)-$$variant"; \
 	  rm -rf "$$stage"; \
 	  mkdir -p "$$stage/$$root/bin" "$$stage/$$root/lib" \
+	    "$$stage/$$root/share/applications" \
 	    "$$stage/$$root/share/icons/hicolor/scalable/apps" \
 	    "$$stage/$$root/share/icons/hicolor/256x256/apps" \
 	    "$$stage/$$root/share/icons/hicolor/512x512/apps"; \
@@ -221,6 +242,23 @@ package-tarball: ## Build Standard and Lite Linux .tar.gz archives
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.svg" "$$stage/$$root/share/icons/hicolor/scalable/apps/hero-blood-navigator.svg"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator-256.png" "$$stage/$$root/share/icons/hicolor/256x256/apps/hero-blood-navigator.png"; \
 	  install -m 0644 "$(CURDIR)/assets/hero-blood-navigator.png" "$$stage/$$root/share/icons/hicolor/512x512/apps/hero-blood-navigator.png"; \
+	  python3 "$(CURDIR)/scripts/generate_app_icons.py" \
+	    --svg-dir "$$stage/$$root/share/icons/hicolor/scalable/apps" \
+	    --desktop-dir "$$stage/$$root/share/applications"; \
+	  printf '%s\n' \
+	    '[Desktop Entry]' \
+	    'Version=1.0' \
+	    'Type=Application' \
+	    'Name=Hero Blood Navigator' \
+	    'Exec=hero-blood-launch' \
+	    'Icon=hero-blood-navigator' \
+	    'Terminal=false' \
+	    'NoDisplay=true' \
+	    'Categories=Utility;Office;Development;' \
+	    'StartupNotify=true' \
+	    'StartupWMClass=blood-navigator' \
+	    > "$$stage/$$root/share/applications/blood-navigator.desktop"; \
+	  chmod 0644 "$$stage/$$root/share/applications/blood-navigator.desktop"; \
 	  bash "$(CURDIR)/scripts/collect_books.sh" "$$stage/$$root/share/books"; \
 	  install -m 0644 "$(CURDIR)/README.md" "$$stage/$$root/README.md"; \
 	  install -m 0644 "$(CURDIR)/LICENSE" "$$stage/$$root/LICENSE"; \
@@ -281,6 +319,8 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	  grep -q "/usr/local/bin/heroblood" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/local/bin/bloodos" <<<"$$DEB_LIST"; \
 	  grep -q "/usr/share/applications/hero-blood-navigator.desktop" <<<"$$DEB_LIST"; \
+	  grep -q "/usr/share/applications/hero-blood-cad.desktop" <<<"$$DEB_LIST"; \
+	  grep -q "/usr/share/icons/hicolor/scalable/apps/hero-blood-cad.svg" <<<"$$DEB_LIST"; \
 	  grep -q "/opt/hero-blood/share/books/blood_navigator/docs/.collection_docs" <<<"$$DEB_LIST"; \
 	  if [ "$$mode" = "standard" ]; then \
 	    grep -q "/opt/hero-blood/share/voice/en-es-it-pt.tzf.gz" <<<"$$DEB_LIST"; \
@@ -305,6 +345,8 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_STD_ROOT)/share/voice/en-es-it-pt.tzf.gz" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/voice/phonon-31m-en/model.q8.gguf" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/books/blood_navigator/docs/.collection_docs" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/share/icons/hicolor/scalable/apps/hero-blood-cad.svg" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/share/applications/hero-blood-cad.desktop" <<<"$$TAR_STD_LIST"; \
 	TAR_LITE_LIST="$$(tar -tzf "$(TAR_LITE)")"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hnav" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hbiz" <<<"$$TAR_LITE_LIST"; \

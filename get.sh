@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/osblood/blood_release/development/get.sh | sh
 # Options (env vars):
 #   BLOOD_VARIANT=standard|lite     Default: standard
-#   BLOOD_VERSION=latest|v0.1.15    Default: latest
+#   BLOOD_VERSION=latest|v0.1.16    Default: latest
 #   BLOOD_PORTABLE=0|1              Force portable tarball install in ~/.local/opt/hero-blood (Linux)
 #   BLOOD_BASE_URL=<url>            Override download base URL (e.g. local test server or mirror)
 #   BLOOD_CLEAR_QUARANTINE=0|1      macOS: clear com.apple.quarantine after install (default: 0)
@@ -90,7 +90,7 @@ resolve_tag() {
         return 0
       fi
     fi
-    printf 'ERROR: set BLOOD_VERSION=v0.1.15 when using BLOOD_BASE_URL without GitHub API\n' >&2
+    printf 'ERROR: set BLOOD_VERSION=v0.1.16 when using BLOOD_BASE_URL without GitHub API\n' >&2
     exit 1
   fi
   api_url="https://api.github.com/repos/${REPO}/releases/latest"
@@ -187,6 +187,15 @@ if [ "$PLATFORM" = "linux-x86_64" ]; then
     if [ -d "$OPT_DIR/share/icons/hicolor" ]; then
       cp -R "$OPT_DIR/share/icons/hicolor/." "$ICON_DIR/" 2>/dev/null || true
       command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$ICON_DIR" >/dev/null 2>&1 || true
+    fi
+    if [ -d "$OPT_DIR/share/applications" ]; then
+      for df in "$OPT_DIR/share/applications"/*.desktop; do
+        [ -f "$df" ] || continue
+        base="$(basename "$df")"
+        sed "s|^Exec=hero-blood-launch$|Exec=$BIN_LINK_DIR/hero-blood-launch|; s|^Exec=\\([^/]\\)|Exec=$OPT_DIR/bin/\\1|" "$df" > "$APP_MENU_DIR/${base}.new"
+        chmod 0644 "$APP_MENU_DIR/${base}.new"
+        mv -f "$APP_MENU_DIR/${base}.new" "$APP_MENU_DIR/$base"
+      done
     fi
     cat > "$APP_MENU_DIR/hero-blood-navigator.desktop" <<EOF
 [Desktop Entry]

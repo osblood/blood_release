@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.15}"
+VERSION="${VERSION:-0.1.16}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 DIST_DIR="${DIST_DIR:-$ROOT_DIR/dist}"
 STAGE_APPS="${STAGE_APPS:-$ROOT_DIR/target/stage-apps}"
@@ -230,10 +230,31 @@ for app in cfg.get("apps", []):
         json.dump(app_meta, f, indent=2)
         f.write("\n")
 
+    tar_members = ["bin", "LICENSE", "app.json"]
+    if platform_key == "linux_x86_64":
+        gen_script = os.path.join(os.path.dirname(apps_toml), "scripts", "generate_app_icons.py")
+        svg_dir = os.path.join(app_stage, "share", "icons", "hicolor", "scalable", "apps")
+        desk_dir = os.path.join(app_stage, "share", "applications")
+        subprocess.run(
+            [
+                sys.executable,
+                gen_script,
+                "--app-id",
+                aid,
+                "--svg-dir",
+                svg_dir,
+                "--desktop-dir",
+                desk_dir,
+            ],
+            check=True,
+        )
+        if os.path.isdir(os.path.join(app_stage, "share")) and os.listdir(os.path.join(app_stage, "share")):
+            tar_members.append("share")
+
     asset = f"app-{aid}-{version}-{platform_dash}.tar.gz"
     tar_path = os.path.join(dist_dir, asset)
     subprocess.run(
-        ["tar", "-C", app_stage, "-czf", tar_path, "bin", "LICENSE", "app.json"],
+        ["tar", "-C", app_stage, "-czf", tar_path, *tar_members],
         check=True,
     )
     h = hashlib.sha256()
