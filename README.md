@@ -27,7 +27,7 @@ Both variants default to `STT_ENGINE=auto` and `TTS_ENGINE=auto` in `~/.config/h
 | `hoffice` | Native Office suite with lossless directory-based `.hflow` export/import |
 | `hbiz`, `hbiz_ui` | Blood Business CRM, deals, contracts, books, people, and invoices (service and UI) |
 | `hfoundry` | Local SQLite-backed Hero Foundry repository server and CLI. Its window: `hnav --app blood_foundry/foundry` |
-| `hplanner`, `hplanner_ui` | Projects, boards, plans, and `.hflow` export/import |
+| `hplanner` | Projects, boards, plans, and `.hflow` export/import (service and CLI). Its window: `hnav --app hero_planner/planner` |
 | `hcommunicator`, `hchat` | Local-first communicator service and chat UI over binary RPC |
 | `hlab` | Local workstation and service CLI. Its window: `hnav --app blood_lab/lab` |
 | `hproc` | Process manager and service runner in Blood |

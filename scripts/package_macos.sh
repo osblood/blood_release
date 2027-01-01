@@ -21,7 +21,6 @@ BINS=(
   hbiz_ui
   hfoundry
   hplanner
-  hplanner_ui
   hcommunicator
   hchat
   hlab

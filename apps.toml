@@ -29,8 +29,9 @@ name = "Blood Planner"
 category = "Core"
 summary = "Projects, boards, milestones, SWOT analysis, and time tracking."
 repo = "blood_planner"
-bins = ["hplanner", "hplanner_ui"]
-launch_bin = "hplanner_ui"
+bins = ["hplanner"]
+launch_bin = "hplanner"
+happ = "hero_planner/planner"
 bundled_in_os = true
 
 [[apps]]
