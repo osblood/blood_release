@@ -164,8 +164,9 @@ name = "Blood Code"
 category = "Core"
 summary = "Native Hero IDE workbench for repositories, files, changes, jobs, and skills."
 repo = "blood_code"
-bins = ["hcode", "hcode_ui"]
-launch_bin = "hcode_ui"
+bins = ["hcode"]
+launch_bin = "hcode"
+happ = "blood_code/code"
 bundled_in_os = false
 
 [[apps]]

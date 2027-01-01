@@ -36,7 +36,7 @@ GUI_APPS: tuple[GuiAppSpec, ...] = (
     GuiAppSpec("music", "music", "hmusic_ui", "Blood Music", "MUSIC", "blood-music", "AudioVideo;Audio;Music;"),
     GuiAppSpec("video_director", "video", "hvideo_ui", "Blood Video Director", "VIDEO", "blood-video-director", "AudioVideo;Video;AudioVideoEditing;"),
     GuiAppSpec("whiteboard", "whiteboard", "hboard_ui", "Blood Whiteboard", "BOARD", "whiteboard", "Graphics;Office;"),
-    GuiAppSpec("code", "code", "hcode_ui", "Blood Code", "CODE", "code", "Development;IDE;"),
+    GuiAppSpec("code", "code", "hnav --app blood_code/code", "Blood Code", "CODE", "code", "Development;IDE;"),
 )
 
 BY_APP_ID = {spec.app_id: spec for spec in GUI_APPS}
