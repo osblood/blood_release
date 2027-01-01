@@ -156,6 +156,7 @@ for app in cfg.get("apps", []):
     optional = set(app.get("optional_bins", []))
     launch_bin = app.get("launch_bin", bins[0] if bins else "")
     bundled = bool(app.get("bundled_in_os", False))
+    happ = {"happ": app["happ"]} if app.get("happ") else {}
 
     present_bins = []
     missing_req = []
@@ -223,6 +224,7 @@ for app in cfg.get("apps", []):
         "version": version,
         "bins": present_names,
         "launch_bin": launch_bin,
+        **happ,
         "bundled_in_os": bundled,
         "platform": platform_key,
     }
@@ -278,6 +280,7 @@ for app in cfg.get("apps", []):
             "version": version,
             "bins": present_names,
             "launch_bin": launch_bin,
+            **happ,
             "bundled_in_os": bundled,
             "platforms": {
                 platform_key: {

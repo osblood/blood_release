@@ -494,7 +494,8 @@ install_one_app() {
       for df in "$stage_dir/share/applications"/*.desktop; do
         [ -f "$df" ] || continue
         base="$(basename "$df")"
-        sed "s|^Exec=\\([^/]\\)|Exec=${install_bin_dir}/\\1|" "$df" > "$xdg_data/applications/${base}.new"
+        # A happ is opened by the hnav of this bundle, which may be in another folder than the installed apps.
+        sed "s|^Exec=hnav |Exec=$BIN_DIR/hnav |; s|^Exec=\\([^/]\\)|Exec=${install_bin_dir}/\\1|" "$df" > "$xdg_data/applications/${base}.new"
         chmod 0644 "$xdg_data/applications/${base}.new"
         mv -f "$xdg_data/applications/${base}.new" "$xdg_data/applications/$base"
       done

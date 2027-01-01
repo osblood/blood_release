@@ -20,13 +20,11 @@ BINS=(
   hbiz
   hbiz_ui
   hfoundry
-  hfoundry_ui
   hplanner
   hplanner_ui
   hcommunicator
   hchat
   hlab
-  hlab_ui
   hproc
   hvoice
   htts

@@ -1,5 +1,7 @@
 # Standalone per-app catalog for Local Hero in Blood (Apache-2.0).
 # Used by scripts/package_apps.sh to build app-<id>-<version>-<platform>.tar.gz and apps-manifest.json.
+# happ: the app has no window program. Its screens are this happ of its service, opened with `hnav --app <happ>`.
+# launch_bin is then the service. The command for the desktop is in scripts/generate_app_icons.py.
 
 [[apps]]
 id = "office"
@@ -37,8 +39,9 @@ name = "Blood Foundry"
 category = "Core"
 summary = "Local SQLite-backed code repository, issues, and sync server."
 repo = "blood_foundry"
-bins = ["hfoundry", "hfoundry_ui"]
-launch_bin = "hfoundry_ui"
+bins = ["hfoundry"]
+launch_bin = "hfoundry"
+happ = "blood_foundry/foundry"
 bundled_in_os = true
 
 [[apps]]
@@ -67,8 +70,9 @@ name = "Blood Lab"
 category = "Core"
 summary = "Workstation CLI and service management studio in Blood."
 repo = "blood_lab"
-bins = ["hlab", "hlab_ui"]
-launch_bin = "hlab_ui"
+bins = ["hlab"]
+launch_bin = "hlab"
+happ = "blood_lab/lab"
 bundled_in_os = true
 
 [[apps]]

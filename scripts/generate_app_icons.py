@@ -15,7 +15,7 @@ from pathlib import Path
 class GuiAppSpec:
     app_id: str
     slug: str
-    launch_bin: str
+    command: str  # a program, or for an app that is a happ: hnav --app SERVICE/HAPP
     display_name: str
     badge_label: str
     wayland_app_id: str
@@ -26,9 +26,9 @@ GUI_APPS: tuple[GuiAppSpec, ...] = (
     GuiAppSpec("office", "office", "hoffice", "Blood Office", "OFFICE", "bloodoffice", "Office;WordProcessor;Spreadsheet;Presentation;"),
     GuiAppSpec("business", "business", "hbiz_ui", "Blood Business", "BIZ", "business", "Office;Finance;"),
     GuiAppSpec("planner", "planner", "hplanner_ui", "Blood Planner", "PLAN", "planner", "Office;ProjectManagement;"),
-    GuiAppSpec("foundry", "foundry", "hfoundry_ui", "Blood Foundry", "FOUNDRY", "foundry", "Development;RevisionControl;"),
+    GuiAppSpec("foundry", "foundry", "hnav --app blood_foundry/foundry", "Blood Foundry", "FOUNDRY", "foundry", "Development;RevisionControl;"),
     GuiAppSpec("communicator", "chat", "hchat", "Blood Chat", "CHAT", "chat", "Network;Chat;InstantMessaging;"),
-    GuiAppSpec("lab", "lab", "hlab_ui", "Blood Lab", "LAB", "lab", "Development;Utility;"),
+    GuiAppSpec("lab", "lab", "hnav --app blood_lab/lab", "Blood Lab", "LAB", "blood-lab", "Development;Utility;"),
     GuiAppSpec("photo", "photo", "hphoto_ui", "Blood Photo", "PHOTO", "blood-photo", "Graphics;Photography;RasterGraphics;"),
     GuiAppSpec("vector", "vector", "hvector_ui", "Blood Vector", "VECTOR", "blood-vector", "Graphics;VectorGraphics;"),
     GuiAppSpec("cad", "cad", "hcad_ui", "Blood CAD", "CAD", "blood-cad", "Graphics;Engineering;3DGraphics;"),
@@ -149,9 +149,11 @@ def write_outputs(
             if png_path.exists():
                 os.chmod(png_path, 0o644)
         if desktop_dir is not None:
-            exec_cmd = f"{exec_prefix.rstrip('/')}/{spec.launch_bin}" if exec_prefix else spec.launch_bin
+            exec_cmd = f"{exec_prefix.rstrip('/')}/{spec.command}" if exec_prefix else spec.command
+            # The class hnav is the Navigator itself, so a happ goes by the name of its window.
+            wm_class = spec.wayland_app_id if " " in spec.command else spec.command
             main_desktop = desktop_dir / f"hero-blood-{spec.slug}.desktop"
-            main_desktop.write_text(render_desktop_entry(spec, exec_cmd, spec.launch_bin), encoding="utf-8")
+            main_desktop.write_text(render_desktop_entry(spec, exec_cmd, wm_class), encoding="utf-8")
             os.chmod(main_desktop, 0o644)
             if include_wayland_aliases and spec.wayland_app_id:
                 wl_desktop = desktop_dir / f"{spec.wayland_app_id}.desktop"
