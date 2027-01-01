@@ -27,7 +27,7 @@ DEB_LITE   := $(DIST_DIR)/$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb
 TAR_STD    := $(DIST_DIR)/$(TAR_STD_ROOT).tar.gz
 TAR_LITE   := $(DIST_DIR)/$(TAR_LITE_ROOT).tar.gz
 
-BINS := hnav hoffice hbiz hbiz_ui hfoundry hplanner hcommunicator hchat hlab hproc hvoice htts
+BINS := hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hlab hproc hvoice htts
 
 VOICE_STT_FILES := en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz
 VOICE_TTS_FILES := config.json tokenizer.json default-voice.safetensors model.q8.gguf
@@ -169,7 +169,7 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	    "Description: $$summary" \
 	    " Self-contained local Hero workspace written in Blood 0.0.29 with zero" \
 	    " external Hero cloud dependencies. Includes Hero Navigator (hnav), Office" \
-	    " (hoffice), Business (hbiz/hbiz_ui), Foundry (hfoundry)," \
+	    " (hoffice), Business (hbiz), Foundry (hfoundry)," \
 	    " Planner (hplanner), Communicator (hcommunicator/hchat), Lab" \
 	    " (hlab), Process Manager (hproc), pure-Blood offline STT (hvoice)" \
 	    " and Gradium Phonon 31M TTS (htts), plus the zero-terminal desktop" \

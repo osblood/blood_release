@@ -19,8 +19,9 @@ name = "Blood Business"
 category = "Core"
 summary = "CRM, deals, contracts, books, people, and invoices service and studio."
 repo = "blood_business"
-bins = ["hbiz", "hbiz_ui"]
-launch_bin = "hbiz_ui"
+bins = ["hbiz"]
+launch_bin = "hbiz"
+happ = "blood_business/business"
 bundled_in_os = true
 
 [[apps]]

@@ -18,7 +18,6 @@ BINS=(
   hnav
   hoffice
   hbiz
-  hbiz_ui
   hfoundry
   hplanner
   hcommunicator

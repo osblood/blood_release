@@ -74,4 +74,4 @@ if [ -f "$SELF_DIR/hero-blood-launch" ]; then
 fi
 
 echo "==> Local Hero in Blood installed in $BIN_DIR"
-ls -1 "$BIN_DIR" | grep -E '^(hnav|hlab|hproc|hoffice|hbiz|hbiz_ui|hplanner|hcommunicator|hchat|hmail|hcal|hcontacts|hfoundry|hvoice|htts|hero-blood-launch|heroblood|bloodos)' || true
+ls -1 "$BIN_DIR" | grep -E '^(hnav|hlab|hproc|hoffice|hbiz|hplanner|hcommunicator|hchat|hmail|hcal|hcontacts|hfoundry|hvoice|htts|hero-blood-launch|heroblood|bloodos)' || true

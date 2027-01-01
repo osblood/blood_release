@@ -24,7 +24,7 @@ class GuiAppSpec:
 
 GUI_APPS: tuple[GuiAppSpec, ...] = (
     GuiAppSpec("office", "office", "hoffice", "Blood Office", "OFFICE", "bloodoffice", "Office;WordProcessor;Spreadsheet;Presentation;"),
-    GuiAppSpec("business", "business", "hbiz_ui", "Blood Business", "BIZ", "business", "Office;Finance;"),
+    GuiAppSpec("business", "business", "hnav --app blood_business/business", "Blood Business", "BIZ", "business", "Office;Finance;"),
     GuiAppSpec("planner", "planner", "hnav --app hero_planner/planner", "Blood Planner", "PLAN", "planner", "Office;ProjectManagement;"),
     GuiAppSpec("foundry", "foundry", "hnav --app blood_foundry/foundry", "Blood Foundry", "FOUNDRY", "foundry", "Development;RevisionControl;"),
     GuiAppSpec("communicator", "chat", "hchat", "Blood Chat", "CHAT", "chat", "Network;Chat;InstantMessaging;"),
