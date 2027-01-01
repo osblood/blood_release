@@ -659,20 +659,20 @@ detect_bundle_variant() {
 }
 
 installed_blood_version() {
+  if [ -n "${VERSION_FILE:-}" ] && [ -f "$VERSION_FILE" ]; then
+    local file_ver
+    file_ver="$(sed -n 's/^[[:space:]]*v*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$VERSION_FILE" | head -n 1)"
+    if [ -n "$file_ver" ]; then
+      echo "$file_ver"
+      return 0
+    fi
+  fi
   if [ -x "$BIN_DIR/hnav" ]; then
     local raw_ver parsed_ver
     raw_ver="$(LD_LIBRARY_PATH="${LIB_DIR:+$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" "$BIN_DIR/hnav" --version 2>/dev/null || true)"
     parsed_ver="$(printf '%s\n' "$raw_ver" | sed -n 's/.*v\([0-9][0-9.]*\).*/\1/p' | head -n 1)"
     if [ -n "$parsed_ver" ]; then
       echo "$parsed_ver"
-      return 0
-    fi
-  fi
-  if [ -n "${VERSION_FILE:-}" ] && [ -f "$VERSION_FILE" ]; then
-    local file_ver
-    file_ver="$(sed -n 's/^[[:space:]]*v*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$VERSION_FILE" | head -n 1)"
-    if [ -n "$file_ver" ]; then
-      echo "$file_ver"
       return 0
     fi
   fi
@@ -1059,17 +1059,17 @@ EOF
     exit 0
     ;;
   --version|-v)
-    if [ -x "$BIN_DIR/hnav" ]; then
-      raw_ver="$(LD_LIBRARY_PATH="${LIB_DIR:+$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" "$BIN_DIR/hnav" --version 2>/dev/null || true)"
-      if [ -n "$raw_ver" ]; then
-        printf '%s\n' "$raw_ver"
-        exit 0
-      fi
-    fi
     if [ -n "${VERSION_FILE:-}" ] && [ -f "$VERSION_FILE" ]; then
       file_ver="$(tr -d '[:space:]' < "$VERSION_FILE")"
       if [ -n "$file_ver" ]; then
         printf 'Blood OS v%s\n' "${file_ver#v}"
+        exit 0
+      fi
+    fi
+    if [ -x "$BIN_DIR/hnav" ]; then
+      raw_ver="$(LD_LIBRARY_PATH="${LIB_DIR:+$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" "$BIN_DIR/hnav" --version 2>/dev/null || true)"
+      if [ -n "$raw_ver" ]; then
+        printf '%s\n' "$raw_ver"
         exit 0
       fi
     fi

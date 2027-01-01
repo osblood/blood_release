@@ -389,6 +389,8 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	test -x "$$TEST_DIR/$(TAR_STD_ROOT)/hero-blood-launch"; \
 	test -L "$$TEST_DIR/$(TAR_STD_ROOT)/heroblood"; \
 	test -L "$$TEST_DIR/$(TAR_STD_ROOT)/bloodos"; \
+	grep -q "v$(VERSION)" <<<"$$( "$$TEST_DIR/$(TAR_STD_ROOT)/heroblood" --version )"; \
+	grep -q "v$(VERSION)" <<<"$$( "$$EXTRACTED_BIN/hnav" --version )"; \
 	echo "==> Verifying extracted Standard hnav and hero-blood-launch --debug ui_check"; \
 	HERO_BIN="$$EXTRACTED_BIN" HERO_HNAV="$$EXTRACTED_BIN/hnav" HERO_LAUNCH="$$TEST_DIR/$(TAR_STD_ROOT)/hero-blood-launch" HERO_BUNDLE_MODE="standard" bash "$(CURDIR)/scripts/test_e2e.sh"; \
 	echo "PASS: blood_release Standard & Lite packages and E2E verification complete"
