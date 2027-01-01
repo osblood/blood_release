@@ -57,6 +57,16 @@ launch_bin = "hchat"
 bundled_in_os = true
 
 [[apps]]
+id = "meet"
+name = "Blood Meet"
+category = "Core"
+summary = "End-to-end encrypted video conferencing over Mycelium with local recording and offline transcripts."
+repo = "blood_videoconf"
+bins = ["hmeet"]
+launch_bin = "hmeet"
+bundled_in_os = true
+
+[[apps]]
 id = "proc"
 name = "Blood Proc"
 category = "Core"

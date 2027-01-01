@@ -4,8 +4,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.18}"
+VERSION="${VERSION:-0.1.19}"
 VARIANT="${VARIANT:-all}"
+ALLOW_CROSS_MACOS="${ALLOW_CROSS_MACOS:-0}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 VOICE_DIR="${HERO_VOICE_MODELS_DIR:-${PATH_VAR:-$HOME/hero/var}/voice}"
 UI_HOME="${BLOOD_UI_HOME:-$HOME/.local/blood-ui}"
@@ -22,6 +23,7 @@ BINS=(
   hplanner
   hcommunicator
   hchat
+  hmeet
   hlab
   hproc
   hvoice
@@ -256,14 +258,23 @@ if [ "${1:-}" = "--check" ]; then
   exit 0
 fi
 
+if [ "${1:-}" = "--cross" ]; then
+  ALLOW_CROSS_MACOS=1
+  shift
+fi
+
 HOST_OS="$(uname -s)"
 HOST_ARCH="$(uname -m)"
+CROSS_MODE=0
 if [ "$HOST_OS" != "Darwin" ]; then
-  echo "ERROR: make package-macos requires macOS (Darwin arm64); current host is $HOST_OS/$HOST_ARCH." >&2
-  echo "Run 'make check-macos-packager' on Linux to validate the packager and Info.plist, or run 'scripts/install.sh && make package-macos' on an Apple Silicon Mac." >&2
-  exit 1
-fi
-if [ "$HOST_ARCH" != "arm64" ]; then
+  if [ "$ALLOW_CROSS_MACOS" = "1" ]; then
+    CROSS_MODE=1
+  else
+    echo "ERROR: make package-macos requires macOS (Darwin arm64); current host is $HOST_OS/$HOST_ARCH." >&2
+    echo "Run 'make check-macos-packager' on Linux to validate the packager and Info.plist, pass --cross / ALLOW_CROSS_MACOS=1 with arm64 farm binaries, or run 'scripts/install.sh && make package-macos' on an Apple Silicon Mac." >&2
+    exit 1
+  fi
+elif [ "$HOST_ARCH" != "arm64" ]; then
   echo "ERROR: Hero Blood macOS package supports Apple Silicon (arm64) only; found $HOST_ARCH." >&2
   exit 1
 fi
@@ -309,7 +320,9 @@ for v in "${VARIANTS[@]}"; do
     stage_voice_models "$APP_DIR"
   fi
 
-  sign_app_bundle "$APP_DIR"
+  if [ "$CROSS_MODE" = "0" ]; then
+    sign_app_bundle "$APP_DIR"
+  fi
 
   DMG_STAGE="$STAGE_MAC/dmg-$v"
   DMG_FILE="$DIST_DIR/${ARCHIVE_BASE}.dmg"
@@ -317,12 +330,14 @@ for v in "${VARIANTS[@]}"; do
   TAR_FILE="$DIST_DIR/${ARCHIVE_BASE}.tar.gz"
   rm -f "$DMG_FILE" "$ZIP_FILE" "$TAR_FILE"
 
-  stage_dmg_layout "$APP_DIR" "$DMG_STAGE" "$APP_NAME"
-  hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_FILE"
-  if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
-    codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "$DMG_FILE"
+  if [ "$CROSS_MODE" = "0" ]; then
+    stage_dmg_layout "$APP_DIR" "$DMG_STAGE" "$APP_NAME"
+    hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_FILE"
+    if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
+      codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "$DMG_FILE"
+    fi
+    notarize_and_staple "$DMG_FILE" "$APP_DIR"
   fi
-  notarize_and_staple "$DMG_FILE" "$APP_DIR"
 
   if command -v ditto >/dev/null 2>&1; then
     ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_FILE"
@@ -330,7 +345,11 @@ for v in "${VARIANTS[@]}"; do
     (cd "$V_STAGE" && zip -ry "$ZIP_FILE" "$APP_NAME")
   fi
   tar -C "$V_STAGE" -czf "$TAR_FILE" "$APP_NAME"
-  ls -lh "$DMG_FILE" "$ZIP_FILE" "$TAR_FILE"
+  if [ "$CROSS_MODE" = "0" ]; then
+    ls -lh "$DMG_FILE" "$ZIP_FILE" "$TAR_FILE"
+  else
+    ls -lh "$ZIP_FILE" "$TAR_FILE"
+  fi
 done
 
 SUM_FILE="$DIST_DIR/SHA256SUMS-macos-arm64.txt"

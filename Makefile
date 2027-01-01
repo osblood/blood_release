@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.18
+VERSION    := 0.1.19
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -27,12 +27,12 @@ DEB_LITE   := $(DIST_DIR)/$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb
 TAR_STD    := $(DIST_DIR)/$(TAR_STD_ROOT).tar.gz
 TAR_LITE   := $(DIST_DIR)/$(TAR_LITE_ROOT).tar.gz
 
-BINS := hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hlab hproc hvoice htts
+BINS := hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hmeet hlab hproc hvoice htts
 
 VOICE_STT_FILES := en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz
 VOICE_TTS_FILES := config.json tokenizer.json default-voice.safetensors model.q8.gguf
 
-.PHONY: help package-linux package-deb package-tarball package-apps package-macos check-macos-packager test-e2e clean push
+.PHONY: help fetch-farm package-farm package-linux package-deb package-tarball package-apps package-macos sha256sums check-macos-packager test-e2e clean push
 
 help: ## Show available targets
 	@echo "$(PKG_STD) / $(PKG_LITE) $(VERSION): Local Hero in Blood (Apache-2.0)"
@@ -41,6 +41,23 @@ help: ## Show available targets
 	  /^[a-z][a-z0-9-]*:.*## / {printf "  make %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ##@ Packaging
+fetch-farm: ## Fetch & verify linux-x86_64 and macos-arm64 binaries from https://builds.twin.tf/
+	@bash "$(CURDIR)/scripts/fetch_farm_bins.sh"
+
+package-farm: fetch-farm ## Package Linux & macOS Standard/Lite bundles and all 20 per-app tarballs from farm binaries
+	@set -euo pipefail; \
+	rm -rf "$(DIST_DIR)"; \
+	mkdir -p "$(DIST_DIR)"; \
+	$(MAKE) package-linux HERO_BIN="$(CURDIR)/target/farm-bins/linux-x86_64"; \
+	ALLOW_CROSS_MACOS=1 $(MAKE) package-macos HERO_BIN="$(CURDIR)/target/farm-bins/macos-arm64"; \
+	TARGET_PLATFORM=linux-x86_64 HERO_BIN="$(CURDIR)/target/farm-bins/linux-x86_64" VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_apps.sh" --strict; \
+	TARGET_PLATFORM=macos-arm64 HERO_BIN="$(CURDIR)/target/farm-bins/macos-arm64" VERSION="$(VERSION)" bash "$(CURDIR)/scripts/package_apps.sh" --strict; \
+	bash "$(CURDIR)/scripts/package_apps.sh" --merge-manifests \
+	  "$(DIST_DIR)/apps-manifest-linux-x86_64.json" \
+	  "$(DIST_DIR)/apps-manifest-macos-arm64.json" \
+	  "$(DIST_DIR)/apps-manifest.json"; \
+	$(MAKE) sha256sums
+
 package-linux: package-deb package-tarball sha256sums ## Build Standard & Lite Linux packages (.deb, .tar.gz, SHA256SUMS.txt)
 
 package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-blood-lite_$(VERSION)_amd64.deb)
@@ -170,7 +187,7 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	    " Self-contained local Hero workspace written in Blood 0.0.29 with zero" \
 	    " external Hero cloud dependencies. Includes Hero Navigator (hnav), Office" \
 	    " (hoffice), Business (hbiz), Foundry (hfoundry)," \
-	    " Planner (hplanner), Communicator (hcommunicator/hchat), Lab" \
+	    " Planner (hplanner), Communicator (hcommunicator/hchat), Meet (hmeet), Lab" \
 	    " (hlab), Process Manager (hproc), pure-Blood offline STT (hvoice)" \
 	    " and Gradium Phonon 31M TTS (htts), plus the zero-terminal desktop" \
 	    " launcher (heroblood / bloodos / hero-blood-launch)." \
@@ -342,6 +359,8 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_STD_ROOT)/bin/hproc" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/heroblood" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bloodos" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bin/hchat" <<<"$$TAR_STD_LIST" || true; \
+	grep -q "$(TAR_STD_ROOT)/bin/hmeet" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hvoice" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/htts" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/share/voice/en-es-it-pt.tzf.gz" <<<"$$TAR_STD_LIST"; \
@@ -355,6 +374,7 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_LITE_ROOT)/bin/hproc" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/heroblood" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bloodos" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bin/hmeet" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hvoice" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/htts" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/share/books/blood_navigator/docs/.collection_docs" <<<"$$TAR_LITE_LIST"; \

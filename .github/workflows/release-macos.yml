@@ -1,12 +1,10 @@
 name: Release macOS (Apple Silicon)
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and upload macOS arm64 artifacts for (e.g. v0.1.6)"
+        description: "Release tag to build and upload macOS arm64 artifacts for (e.g. v0.1.19)"
         required: false
         type: string
 
@@ -19,7 +17,7 @@ concurrency:
 
 jobs:
   build-macos:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 60
 
@@ -111,7 +109,7 @@ jobs:
           clone_repo blood_lib blood_lib
           clone_repo PoraUI poraui
           git -C "$PARENT_DIR/poraui" fetch --depth 1 origin v0.2.0-blood-0.0.26:v0.2.0-blood-0.0.26
-          for repo in blood_oschema blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_proc blood_navigator blood_voice; do
+          for repo in blood_oschema blood_office blood_business blood_foundry blood_planner blood_communicator blood_videoconf blood_lab blood_proc blood_navigator blood_voice; do
             clone_repo "$repo" "$repo"
           done
           for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_whiteboard blood_code blood_db blood_embedder blood_indexer blood_home; do
@@ -124,11 +122,11 @@ jobs:
           export PATH="$HOME/.local/blood:$HOME/hero/bin:$PATH"
           make -C ../blood_navigator setup
           make -C ../blood_oschema generator install
-          for repo in blood_office blood_business blood_foundry blood_planner blood_communicator blood_lab blood_proc blood_navigator blood_voice; do
+          for repo in blood_office blood_business blood_foundry blood_planner blood_communicator blood_videoconf blood_lab blood_proc blood_navigator blood_voice; do
             echo "==> Building and installing $repo"
             make -C "../$repo" install
           done
-          for b in hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hlab hproc hvoice htts; do
+          for b in hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hmeet hlab hproc hvoice htts; do
             test -x "$HOME/hero/bin/$b" || { echo "ERROR: missing $HOME/hero/bin/$b" >&2; exit 1; }
           done
           for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_whiteboard blood_code blood_db blood_embedder blood_indexer; do

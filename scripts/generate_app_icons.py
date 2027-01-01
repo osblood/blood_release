@@ -28,6 +28,7 @@ GUI_APPS: tuple[GuiAppSpec, ...] = (
     GuiAppSpec("planner", "planner", "hnav --app hero_planner/planner", "Blood Planner", "PLAN", "planner", "Office;ProjectManagement;"),
     GuiAppSpec("foundry", "foundry", "hnav --app blood_foundry/foundry", "Blood Foundry", "FOUNDRY", "foundry", "Development;RevisionControl;"),
     GuiAppSpec("communicator", "chat", "hchat", "Blood Chat", "CHAT", "chat", "Network;Chat;InstantMessaging;"),
+    GuiAppSpec("meet", "meet", "hmeet", "Blood Meet", "MEET", "blood-videoconf", "Network;VideoConference;AudioVideo;"),
     GuiAppSpec("lab", "lab", "hnav --app blood_lab/lab", "Blood Lab", "LAB", "blood-lab", "Development;Utility;"),
     GuiAppSpec("photo", "photo", "hphoto_ui", "Blood Photo", "PHOTO", "blood-photo", "Graphics;Photography;RasterGraphics;"),
     GuiAppSpec("vector", "vector", "hvector_ui", "Blood Vector", "VECTOR", "blood-vector", "Graphics;VectorGraphics;"),

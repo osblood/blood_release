@@ -22,6 +22,7 @@ REPOS=(
   blood_business
   blood_planner
   blood_communicator
+  blood_videoconf
   blood_voice
   blood_whiteboard
   blood_code

@@ -3,21 +3,39 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.18}"
+VERSION="${VERSION:-0.1.19}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 DIST_DIR="${DIST_DIR:-$ROOT_DIR/dist}"
 STAGE_APPS="${STAGE_APPS:-$ROOT_DIR/target/stage-apps}"
 APPS_TOML="${APPS_TOML:-$ROOT_DIR/apps.toml}"
 BASE_URL="${HERO_RELEASE_BASE_URL:-https://github.com/osblood/blood_release/releases/download/v${VERSION}}"
 
-HOST_OS="$(uname -s)"
-HOST_ARCH="$(uname -m)"
-if [ "$HOST_OS" = "Darwin" ]; then
-  PLATFORM_KEY="macos_arm64"
-  PLATFORM_DASH="macos-arm64"
+TARGET_PLATFORM="${TARGET_PLATFORM:-}"
+if [ -n "$TARGET_PLATFORM" ]; then
+  case "$TARGET_PLATFORM" in
+    linux-x86_64|linux_x86_64)
+      PLATFORM_KEY="linux_x86_64"
+      PLATFORM_DASH="linux-x86_64"
+      ;;
+    macos-arm64|macos_arm64)
+      PLATFORM_KEY="macos_arm64"
+      PLATFORM_DASH="macos-arm64"
+      ;;
+    *)
+      echo "ERROR: unsupported TARGET_PLATFORM='$TARGET_PLATFORM' (expected linux-x86_64 or macos-arm64)" >&2
+      exit 1
+      ;;
+  esac
 else
-  PLATFORM_KEY="linux_x86_64"
-  PLATFORM_DASH="linux-x86_64"
+  HOST_OS="$(uname -s)"
+  HOST_ARCH="$(uname -m)"
+  if [ "$HOST_OS" = "Darwin" ]; then
+    PLATFORM_KEY="macos_arm64"
+    PLATFORM_DASH="macos-arm64"
+  else
+    PLATFORM_KEY="linux_x86_64"
+    PLATFORM_DASH="linux-x86_64"
+  fi
 fi
 
 if [ "${1:-}" = "--merge-manifests" ]; then
@@ -308,6 +326,11 @@ out_manifest = (
 with open(out_manifest, "w", encoding="utf-8") as f:
     json.dump(manifest, f, indent=2)
     f.write("\n")
+if platform_key == "linux_x86_64":
+    plat_manifest = os.path.join(dist_dir, "apps-manifest-linux-x86_64.json")
+    with open(plat_manifest, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
 print(f"WROTE {out_manifest} ({len(manifest_apps)} apps, skipped={len(skipped)})")
 PY
 

@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/osblood/blood_release/development/get.sh | sh
 # Options (env vars):
 #   BLOOD_VARIANT=standard|lite     Default: standard
-#   BLOOD_VERSION=latest|v0.1.18    Default: latest
+#   BLOOD_VERSION=latest|v0.1.19    Default: latest
 #   BLOOD_PORTABLE=0|1              Force portable tarball install in ~/.local/opt/hero-blood (Linux)
 #   BLOOD_BASE_URL=<url>            Override download base URL (e.g. local test server or mirror)
 #   BLOOD_CLEAR_QUARANTINE=0|1      macOS: clear com.apple.quarantine after install (default: 0)
@@ -95,7 +95,7 @@ resolve_tag() {
         return 0
       fi
     fi
-    printf 'ERROR: set BLOOD_VERSION=v0.1.18 when using BLOOD_BASE_URL without GitHub API\n' >&2
+    printf 'ERROR: set BLOOD_VERSION=v0.1.19 when using BLOOD_BASE_URL without GitHub API\n' >&2
     exit 1
   fi
   api_url="https://api.github.com/repos/${REPO}/releases/latest"
