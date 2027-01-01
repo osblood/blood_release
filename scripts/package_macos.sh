@@ -23,6 +23,9 @@ BINS=(
   hplanner
   hcommunicator
   hchat
+  hmail
+  hcal
+  hcontacts
   hmeet
   hlab
   hproc

@@ -126,7 +126,7 @@ jobs:
             echo "==> Building and installing $repo"
             make -C "../$repo" install
           done
-          for b in hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hmeet hlab hproc hvoice htts; do
+          for b in hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hmail hcal hcontacts hmeet hlab hproc hvoice htts; do
             test -x "$HOME/hero/bin/$b" || { echo "ERROR: missing $HOME/hero/bin/$b" >&2; exit 1; }
           done
           for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_whiteboard blood_code blood_db blood_embedder blood_indexer; do

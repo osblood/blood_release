@@ -27,7 +27,7 @@ DEB_LITE   := $(DIST_DIR)/$(PKG_LITE)_$(VERSION)_$(DEB_ARCH).deb
 TAR_STD    := $(DIST_DIR)/$(TAR_STD_ROOT).tar.gz
 TAR_LITE   := $(DIST_DIR)/$(TAR_LITE_ROOT).tar.gz
 
-BINS := hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hmeet hlab hproc hvoice htts
+BINS := hnav hoffice hbiz hfoundry hplanner hcommunicator hchat hmail hcal hcontacts hmeet hlab hproc hvoice htts
 
 VOICE_STT_FILES := en-es-it-pt.tzf.gz silero_vad.onnx.gz tinylid.bin.gz tinypar.tpar.gz
 VOICE_TTS_FILES := config.json tokenizer.json default-voice.safetensors model.q8.gguf
@@ -44,7 +44,7 @@ help: ## Show available targets
 fetch-farm: ## Fetch & verify linux-x86_64 and macos-arm64 binaries from https://builds.twin.tf/
 	@bash "$(CURDIR)/scripts/fetch_farm_bins.sh"
 
-package-farm: fetch-farm ## Package Linux & macOS Standard/Lite bundles and all 20 per-app tarballs from farm binaries
+package-farm: fetch-farm ## Package Linux & macOS Standard/Lite bundles and all 23 per-app tarballs from farm binaries
 	@set -euo pipefail; \
 	rm -rf "$(DIST_DIR)"; \
 	mkdir -p "$(DIST_DIR)"; \
@@ -187,7 +187,8 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	    " Self-contained local Hero workspace written in Blood 0.0.29 with zero" \
 	    " external Hero cloud dependencies. Includes Hero Navigator (hnav), Office" \
 	    " (hoffice), Business (hbiz), Foundry (hfoundry)," \
-	    " Planner (hplanner), Communicator (hcommunicator/hchat), Meet (hmeet), Lab" \
+	    " Planner (hplanner), Communicator (hcommunicator/hchat), Mail (hmail)," \
+	    " Calendar (hcal), Contacts (hcontacts), Meet (hmeet), Lab" \
 	    " (hlab), Process Manager (hproc), pure-Blood offline STT (hvoice)" \
 	    " and Gradium Phonon 31M TTS (htts), plus the zero-terminal desktop" \
 	    " launcher (heroblood / bloodos / hero-blood-launch)." \
@@ -359,7 +360,10 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_STD_ROOT)/bin/hproc" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/heroblood" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bloodos" <<<"$$TAR_STD_LIST"; \
-	grep -q "$(TAR_STD_ROOT)/bin/hchat" <<<"$$TAR_STD_LIST" || true; \
+	grep -q "$(TAR_STD_ROOT)/bin/hchat" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bin/hmail" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bin/hcal" <<<"$$TAR_STD_LIST"; \
+	grep -q "$(TAR_STD_ROOT)/bin/hcontacts" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hmeet" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/hvoice" <<<"$$TAR_STD_LIST"; \
 	grep -q "$(TAR_STD_ROOT)/bin/htts" <<<"$$TAR_STD_LIST"; \
@@ -375,6 +379,9 @@ test-e2e: ## Verify Standard & Lite .deb, .tar.gz, extracted hnav --debug ui_che
 	grep -q "$(TAR_LITE_ROOT)/heroblood" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bloodos" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hmeet" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bin/hmail" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bin/hcal" <<<"$$TAR_LITE_LIST"; \
+	grep -q "$(TAR_LITE_ROOT)/bin/hcontacts" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/hvoice" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/bin/htts" <<<"$$TAR_LITE_LIST"; \
 	grep -q "$(TAR_LITE_ROOT)/share/books/blood_navigator/docs/.collection_docs" <<<"$$TAR_LITE_LIST"; \

@@ -628,6 +628,7 @@ cmd_uninstall_app() {
     local desk_slug="$tid"
     [ "$tid" = "video_director" ] && desk_slug="video"
     [ "$tid" = "communicator" ] && desk_slug="chat"
+    [ "$tid" = "calendar" ] && desk_slug="cal"
     rm -f "$xdg_data/applications/hero-blood-${desk_slug}.desktop"
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$xdg_data/applications" >/dev/null 2>&1 || true
   fi
@@ -783,11 +784,295 @@ refresh_bundled_daemons() {
   done
 }
 
+collect_outdated_installed_apps() {
+  local target_ver="$1"
+  local manifest_file="${2:-}"
+  local plat_key="${3:-}"
+  shift 3 || return 0
+  local files=()
+  local f
+  for f in "$@"; do
+    [ -s "$f" ] && files+=("$f")
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+
+  perl -Mstrict -Mwarnings -e '
+    my ($target_ver, $manifest_file, $plat_key, @files) = @ARGV;
+
+    my $parse_json = sub {
+      my ($s) = @_;
+      my $pos = 0;
+      my $len = length($s);
+      my $skip_ws = sub {
+        while ($pos < $len && substr($s, $pos, 1) =~ /[ \t\r\n]/) { $pos++; }
+      };
+      my ($parse_val, $parse_str, $parse_arr, $parse_obj);
+      $parse_str = sub {
+        $skip_ws->();
+        die "expected string at $pos\n" unless substr($s, $pos, 1) eq "\"";
+        $pos++;
+        my $out = "";
+        while ($pos < $len) {
+          my $c = substr($s, $pos, 1);
+          $pos++;
+          if ($c eq "\"") { return $out; }
+          if ($c eq "\\") {
+            my $e = substr($s, $pos, 1);
+            $pos++;
+            if    ($e eq "n") { $out .= "\n"; }
+            elsif ($e eq "r") { $out .= "\r"; }
+            elsif ($e eq "t") { $out .= "\t"; }
+            elsif ($e eq "b") { $out .= "\b"; }
+            elsif ($e eq "f") { $out .= "\f"; }
+            elsif ($e eq "u") {
+              my $hex = substr($s, $pos, 4);
+              $pos += 4;
+              $out .= chr(hex($hex));
+            } else { $out .= $e; }
+          } else {
+            $out .= $c;
+          }
+        }
+        die "unterminated string\n";
+      };
+      $parse_arr = sub {
+        $skip_ws->();
+        die "expected [ at $pos\n" unless substr($s, $pos, 1) eq "[";
+        $pos++;
+        my @arr;
+        $skip_ws->();
+        if (substr($s, $pos, 1) eq "]") { $pos++; return \@arr; }
+        while ($pos < $len) {
+          push @arr, $parse_val->();
+          $skip_ws->();
+          my $c = substr($s, $pos, 1);
+          $pos++;
+          last if $c eq "]";
+          die "expected , in array at $pos\n" unless $c eq ",";
+        }
+        return \@arr;
+      };
+      $parse_obj = sub {
+        $skip_ws->();
+        die "expected { at $pos\n" unless substr($s, $pos, 1) eq "{";
+        $pos++;
+        my %obj;
+        $skip_ws->();
+        if (substr($s, $pos, 1) eq "}") { $pos++; return \%obj; }
+        while ($pos < $len) {
+          my $k = $parse_str->();
+          $skip_ws->();
+          die "expected : at $pos\n" unless substr($s, $pos, 1) eq ":";
+          $pos++;
+          $obj{$k} = $parse_val->();
+          $skip_ws->();
+          my $c = substr($s, $pos, 1);
+          $pos++;
+          last if $c eq "}";
+          die "expected , in object at $pos\n" unless $c eq ",";
+        }
+        return \%obj;
+      };
+      $parse_val = sub {
+        $skip_ws->();
+        my $c = substr($s, $pos, 1);
+        return $parse_obj->() if $c eq "{";
+        return $parse_arr->() if $c eq "[";
+        return $parse_str->() if $c eq "\"";
+        if (substr($s, $pos, 4) eq "true")  { $pos += 4; return 1; }
+        if (substr($s, $pos, 5) eq "false") { $pos += 5; return 0; }
+        if (substr($s, $pos, 4) eq "null")  { $pos += 4; return undef; }
+        if (substr($s, $pos) =~ /^(-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/) {
+          $pos += length($1);
+          return $1 + 0;
+        }
+        die "unexpected token at $pos\n";
+      };
+      return $parse_val->();
+    };
+
+    my %default_bundled = map { $_ => 1 } qw(
+      office business planner foundry communicator mail calendar contacts meet proc lab voice
+    );
+    my %manifest_bundled;
+    my %manifest_ver;
+    my $has_manifest = 0;
+
+    if (defined $manifest_file && length($manifest_file) > 0 && -s $manifest_file) {
+      eval {
+        open my $mfh, "<:raw", $manifest_file or die $!;
+        local $/;
+        my $mraw = <$mfh>;
+        close $mfh;
+        my $mroot = $parse_json->($mraw);
+        for my $a (@{$mroot->{apps} || []}) {
+          my $aid = $a->{id} // "";
+          next unless length($aid) > 0;
+          if ($plat_key) {
+            my $p = ($a->{platforms} || {})->{$plat_key};
+            next unless $p;
+          }
+          $manifest_bundled{$aid} = $a->{bundled_in_os} ? 1 : 0;
+          $manifest_ver{$aid} = $a->{version} // $target_ver;
+        }
+        $has_manifest = 1;
+      };
+    }
+
+    my %seen;
+    for my $path (@files) {
+      next unless -s $path;
+      my $raw = "";
+      eval {
+        open my $fh, "<:raw", $path or die $!;
+        local $/;
+        $raw = <$fh>;
+        close $fh;
+      };
+      next unless length($raw) > 0;
+      my $root = eval { $parse_json->($raw) };
+      next if $@ || !defined $root;
+      my $apps = (ref($root) eq "ARRAY") ? $root : ($root->{apps} || []);
+      next unless ref($apps) eq "ARRAY";
+      for my $entry (@$apps) {
+        next unless ref($entry) eq "HASH";
+        my $id = $entry->{id} // "";
+        next unless length($id) > 0;
+        next if $seen{$id};
+        next if $entry->{bundled_in_os};
+        my $ver = $entry->{version} // "";
+        if ($has_manifest) {
+          if (!exists $manifest_ver{$id}) {
+            warn "WARN: installed Marketplace app '\''$id'\'' not found in target manifest; skipping refresh.\n";
+            $seen{$id} = 1;
+            next;
+          }
+          next if $manifest_bundled{$id};
+          my $want_ver = $manifest_ver{$id} || $target_ver;
+          next if $ver eq $want_ver || $ver eq $target_ver;
+        } else {
+          next if $default_bundled{$id};
+          next if $ver eq $target_ver;
+        }
+        $seen{$id} = 1;
+        print "$id\n";
+      }
+    }
+  ' "$target_ver" "$manifest_file" "$plat_key" "${files[@]}"
+}
+
+sync_legacy_installed_apps_versions() {
+  local primary_json="$1"
+  local legacy_json="$2"
+  [ -s "$primary_json" ] && [ -s "$legacy_json" ] || return 0
+  perl -Mstrict -Mwarnings -e '
+    my ($primary_path, $legacy_path) = @ARGV;
+    open my $pfh, "<:utf8", $primary_path or exit 0;
+    local $/; my $praw = <$pfh>; close $pfh;
+    my %new_ver;
+    while ($praw =~ /\{\s*"id"\s*:\s*"([^"]+)"(.*?)\}/gs) {
+      my ($id, $body) = ($1, $2);
+      if ($body =~ /"version"\s*:\s*"([^"]*)"/) {
+        $new_ver{$id} = $1;
+      }
+    }
+    open my $lfh, "<:utf8", $legacy_path or exit 0;
+    local $/; my $lraw = <$lfh>; close $lfh;
+    my $changed = 0;
+    $lraw =~ s/(\{\s*"id"\s*:\s*"([^"]+)"(.*?)\})/
+      my ($block, $id, $body) = ($1, $2, $3);
+      if (exists $new_ver{$id}) {
+        my $v = $new_ver{$id};
+        if ($block =~ s|("version"\s*:\s*)"[^"]*"|$1"$v"|s) {
+          $changed = 1;
+        }
+      }
+      $block;
+    /gse;
+    if ($changed) {
+      my $tmp = "$legacy_path.new";
+      open my $out, ">:utf8", $tmp or exit 0;
+      print $out $lraw;
+      close $out;
+      rename $tmp, $legacy_path;
+    }
+  ' "$primary_json" "$legacy_json"
+}
+
+refresh_installed_apps_after_update() {
+  local target_ver="$1"
+  local target_tag="$2"
+  local plat="$3"
+  local repo="$4"
+  local base_ov="$5"
+  local new_bin_dir="$6"
+
+  local var_apps xdg_data installed_primary installed_legacy
+  var_apps="${HERO_VAR:-${PATH_VAR:-$HOME/hero/var}}/apps"
+  xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  installed_primary="$var_apps/installed.json"
+  installed_legacy="$xdg_data/hero-blood/installed-apps.json"
+
+  local candidates=()
+  local line
+  while IFS= read -r line; do
+    [ -n "$line" ] && candidates+=("$line")
+  done < <(collect_outdated_installed_apps "$target_ver" "" "$plat" "$installed_primary" "$installed_legacy")
+
+  [ "${#candidates[@]}" -gt 0 ] || return 0
+
+  local app_manifest_url="${HERO_APPS_MANIFEST_URL:-}"
+  if [ -z "$app_manifest_url" ]; then
+    if [ -n "$base_ov" ]; then
+      app_manifest_url="${base_ov%/}/apps-manifest.json"
+    else
+      app_manifest_url="https://github.com/${repo}/releases/download/${target_tag}/apps-manifest.json"
+    fi
+  fi
+
+  mkdir -p "$var_apps"
+  local manifest_file="$var_apps/apps-manifest.json"
+  if ! HERO_APPS_MANIFEST_URL="$app_manifest_url" fetch_manifest_to "$app_manifest_url" "$manifest_file"; then
+    echo "WARN: could not fetch Marketplace apps manifest ($app_manifest_url); skipping installed app refresh (core Blood OS update succeeded)." >&2
+    return 0
+  fi
+
+  local outdated_ids=()
+  while IFS= read -r line; do
+    [ -n "$line" ] && outdated_ids+=("$line")
+  done < <(collect_outdated_installed_apps "$target_ver" "$manifest_file" "$plat" "$installed_primary" "$installed_legacy")
+
+  [ "${#outdated_ids[@]}" -gt 0 ] || return 0
+
+  local launcher="$new_bin_dir/hero-blood-launch"
+  if [ ! -x "$launcher" ]; then
+    launcher="$SELF_DIR/hero-blood-launch"
+  fi
+
+  echo "==> Refreshing ${#outdated_ids[@]} installed Marketplace app(s): ${outdated_ids[*]}"
+  if ! HERO_APPS_MANIFEST_URL="$app_manifest_url" "$launcher" install "${outdated_ids[@]}"; then
+    if [ "${#outdated_ids[@]}" -gt 1 ]; then
+      echo "WARN: batch Marketplace app refresh encountered an error; retrying individually..." >&2
+      local aid
+      for aid in "${outdated_ids[@]}"; do
+        if ! HERO_APPS_MANIFEST_URL="$app_manifest_url" "$launcher" install "$aid"; then
+          echo "WARN: failed to refresh Marketplace app '$aid' (core Blood OS update succeeded)." >&2
+        fi
+      done
+    else
+      echo "WARN: failed to refresh Marketplace app '${outdated_ids[0]}' (core Blood OS update succeeded)." >&2
+    fi
+  fi
+  sync_legacy_installed_apps_versions "$installed_primary" "$installed_legacy"
+}
+
 cmd_self_update() {
   local force=0
+  local no_apps=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --force|-f) force=1 ;;
+      --no-apps) no_apps=1 ;;
       *) echo "ERROR: unknown option '$1' for self-update" >&2; return 1 ;;
     esac
     shift
@@ -1041,6 +1326,9 @@ EOF
 
   rm -rf "$work_dir"
   refresh_bundled_daemons "$old_bin_dir" "$new_bin_dir" "$pre_daemons"
+  if [ "$no_apps" -eq 0 ]; then
+    refresh_installed_apps_after_update "$target_ver" "$target_tag" "$plat" "$repo" "$base_ov" "$new_bin_dir"
+  fi
   echo "Updated Blood OS to v${target_ver}."
 }
 
@@ -1048,13 +1336,13 @@ case "${1:-}" in
   -h|--help|help)
     cat <<'EOF'
 Usage:
-  heroblood                        Launch Blood Navigator
-  heroblood --version              Print installed Blood OS version
-  heroblood self-update [--force]  Update Blood OS to the latest release
-  heroblood list-apps              List Marketplace apps and installed state
-  heroblood install <id...>        Install app(s) from Marketplace (--all for all)
-  heroblood uninstall <id>         Uninstall a Marketplace app
-  heroblood [hnav flags...]        Launch hnav with extra flags (e.g. --dark, --light)
+  heroblood                                   Launch Blood Navigator
+  heroblood --version                         Print installed Blood OS version
+  heroblood self-update [--force] [--no-apps] Update Blood OS and installed Marketplace apps
+  heroblood list-apps                         List Marketplace apps and installed state
+  heroblood install <id...>                   Install app(s) from Marketplace (--all for all)
+  heroblood uninstall <id>                    Uninstall a Marketplace app
+  heroblood [hnav flags...]                   Launch hnav with extra flags (e.g. --dark, --light)
 EOF
     exit 0
     ;;

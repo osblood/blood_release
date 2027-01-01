@@ -57,6 +57,36 @@ launch_bin = "hchat"
 bundled_in_os = true
 
 [[apps]]
+id = "mail"
+name = "Blood Mail"
+category = "Core"
+summary = "Threaded Gmail-style mail between Heroes and connected Gmail accounts."
+repo = "blood_communicator"
+bins = ["hmail"]
+launch_bin = "hmail"
+bundled_in_os = true
+
+[[apps]]
+id = "calendar"
+name = "Blood Calendar"
+category = "Core"
+summary = "Local-first week and month calendar with Hero invitations and booking slots."
+repo = "blood_communicator"
+bins = ["hcal"]
+launch_bin = "hcal"
+bundled_in_os = true
+
+[[apps]]
+id = "contacts"
+name = "Blood Contacts"
+category = "Core"
+summary = "Private address book, contact groups, and Hero trust permissions."
+repo = "blood_communicator"
+bins = ["hcontacts"]
+launch_bin = "hcontacts"
+bundled_in_os = true
+
+[[apps]]
 id = "meet"
 name = "Blood Meet"
 category = "Core"

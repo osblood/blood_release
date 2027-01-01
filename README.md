@@ -29,6 +29,9 @@ Both variants default to `STT_ENGINE=auto` and `TTS_ENGINE=auto` in `~/.config/h
 | `hfoundry` | Local SQLite-backed Hero Foundry repository server and CLI. Its window: `hnav --app blood_foundry/foundry` |
 | `hplanner` | Projects, boards, plans, and `.hflow` export/import (service and CLI). Its window: `hnav --app hero_planner/planner` |
 | `hcommunicator`, `hchat` | Local-first communicator service and chat UI over binary RPC |
+| `hmail` | Threaded Gmail-style mail between Heroes and connected Gmail accounts |
+| `hcal` | Local-first week and month calendar with Hero invitations and booking slots |
+| `hcontacts` | Private address book, contact groups, and Hero trust permissions |
 | `hmeet` | End-to-end encrypted video conferencing over Mycelium with local recording and offline transcripts |
 | `hlab` | Local workstation and service CLI. Its window: `hnav --app blood_lab/lab` |
 | `hproc` | Process manager and service runner in Blood |
@@ -70,7 +73,7 @@ cd hero-blood-0.1.19-linux-x86_64
 
 ## App Store & Per-App CLI Installer (`heroblood`)
 
-The base OS packages keep only the core binaries plus bundled offline Blood OS Manuals. All 20 catalog apps across Core (`office`, `business`, `planner`, `foundry`, `communicator`, `meet`, `proc`, `lab`, `voice`, `code`), Creative (`photo`, `vector`, `cad`, `film`, `music`, `video_director`, `whiteboard`), and Infrastructure (`db`, `embedder`, `indexer`) are indexed in `apps-manifest.json` as SHA256-verified per-app tarballs (`app-<id>-0.1.19-<platform>.tar.gz`).
+The base OS packages keep only the core binaries plus bundled offline Blood OS Manuals. All 23 catalog apps across Core (`office`, `business`, `planner`, `foundry`, `communicator`, `mail`, `calendar`, `contacts`, `meet`, `proc`, `lab`, `voice`, `code`), Creative (`photo`, `vector`, `cad`, `film`, `music`, `video_director`, `whiteboard`), and Infrastructure (`db`, `embedder`, `indexer`) are indexed in `apps-manifest.json` as SHA256-verified per-app tarballs (`app-<id>-0.1.19-<platform>.tar.gz`).
 
 - **GUI:** Open **Marketplace** in Blood Navigator (`hnav`) to filter by category, multi-select apps, or click **Install All** / **Install** / **Update** / **Uninstall**.
 - **CLI:**

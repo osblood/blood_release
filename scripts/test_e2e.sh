@@ -407,6 +407,174 @@ for svc in hbiz hfoundry hplanner hcommunicator; do
 done
 echo "   PASS: AI_PROVIDER=custom services started without API key and zero AI env leakage"
 
+if [ -x "$LAUNCH_BIN" ]; then
+  echo "6b. Verify self-update outdated Marketplace app detection, --no-apps, and resilient refresh"
+  mkdir -p "$ISO_ROOT/upd_unit"
+  cat > "$ISO_ROOT/upd_unit/installed.json" <<'EOF'
+{"schema_version":1,"apps":[{"id":"photo","name":"Blood Photo","category":"Creative","version":"0.1.15","bins":["hphoto","hphoto_ui"],"launch_bin":"hphoto_ui","sha256":"abc"},{"id":"cad","name":"Blood CAD","category":"Creative","version":"0.1.20","bins":["hcad","hcad_ui"],"launch_bin":"hcad_ui","sha256":"def"},{"id":"communicator","name":"Blood Communicator","category":"Core","version":"0.1.15","bins":["hcommunicator","hchat"],"launch_bin":"hchat","sha256":"ghi"}]}
+EOF
+  cat > "$ISO_ROOT/upd_unit/installed-apps.json" <<'EOF'
+{
+  "schema_version": 1,
+  "apps": [
+    {"id": "vector", "name": "Blood Vector", "category": "Creative", "version": "0.1.18", "bins": ["hvector", "hvector_ui"], "launch_bin": "hvector_ui", "sha256": "jkl"},
+    {"id": "mail", "name": "Blood Mail", "category": "Core", "version": "0.1.15", "bins": ["hmail"], "launch_bin": "hmail", "sha256": "mno"}
+  ]
+}
+EOF
+  cat > "$ISO_ROOT/upd_unit/apps-manifest.json" <<'EOF'
+{
+  "schema_version": 1,
+  "release_version": "0.1.20",
+  "apps": [
+    {"id": "photo", "name": "Blood Photo", "category": "Creative", "version": "0.1.20", "bins": ["hphoto", "hphoto_ui"], "launch_bin": "hphoto_ui", "bundled_in_os": false, "platforms": {"linux_x86_64": {"asset": "app-photo.tar.gz", "url": "http://127.0.0.1/app-photo.tar.gz", "sha256": "0", "size_bytes": 10}}},
+    {"id": "cad", "name": "Blood CAD", "category": "Creative", "version": "0.1.20", "bins": ["hcad", "hcad_ui"], "launch_bin": "hcad_ui", "bundled_in_os": false, "platforms": {"linux_x86_64": {"asset": "app-cad.tar.gz", "url": "http://127.0.0.1/app-cad.tar.gz", "sha256": "0", "size_bytes": 10}}},
+    {"id": "vector", "name": "Blood Vector", "category": "Creative", "version": "0.1.20", "bins": ["hvector", "hvector_ui"], "launch_bin": "hvector_ui", "bundled_in_os": false, "platforms": {"linux_x86_64": {"asset": "app-vector.tar.gz", "url": "http://127.0.0.1/app-vector.tar.gz", "sha256": "0", "size_bytes": 10}}},
+    {"id": "communicator", "name": "Blood Communicator", "category": "Core", "version": "0.1.20", "bins": ["hcommunicator", "hchat"], "launch_bin": "hchat", "bundled_in_os": true, "platforms": {"linux_x86_64": {"asset": "app-comm.tar.gz", "url": "http://127.0.0.1/app-comm.tar.gz", "sha256": "0", "size_bytes": 10}}},
+    {"id": "mail", "name": "Blood Mail", "category": "Core", "version": "0.1.20", "bins": ["hmail"], "launch_bin": "hmail", "bundled_in_os": true, "platforms": {"linux_x86_64": {"asset": "app-mail.tar.gz", "url": "http://127.0.0.1/app-mail.tar.gz", "sha256": "0", "size_bytes": 10}}}
+  ]
+}
+EOF
+  OUTDATED_UNIT="$(bash -c '
+    set -euo pipefail
+    eval "$(sed -n "/^collect_outdated_installed_apps()/,/^}/p" "$1")"
+    collect_outdated_installed_apps "0.1.20" "$2/apps-manifest.json" "linux_x86_64" "$2/installed.json" "$2/installed-apps.json" "$2/nonexistent.json"
+  ' _ "$LAUNCH_BIN" "$ISO_ROOT/upd_unit" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  test "$OUTDATED_UNIT" = "photo vector" || {
+    echo "FAIL: expected outdated list 'photo vector', got '$OUTDATED_UNIT'" >&2
+    exit 1
+  }
+  echo "   PASS: outdated-app detector matched 'photo vector' and excluded bundled/current apps"
+
+  # Build mock 0.1.20 portable OS tarball + app-photo-0.1.20 tarball served on 127.0.0.1
+  UPD_SRV="$ISO_ROOT/upd_srv"
+  UPD_OPT="$ISO_HOME/.local/opt/hero-blood"
+  mkdir -p "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/bin" "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/share/voice" "$UPD_SRV/photo/bin" "$UPD_OPT/bin" "$UPD_OPT/share/voice" "$ISO_HOME/.local/share/hero-blood" "$ISO_HOME/hero/var/apps" "$ISO_HOME/hero/bin"
+  install -m 0755 "$LAUNCH_BIN" "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/hero-blood-launch"
+  install -m 0755 "$LAUNCH_BIN" "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/bin/hero-blood-launch"
+  printf '#!/bin/sh\necho "Blood OS v0.1.20"\n' > "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/bin/hnav"
+  chmod +x "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/bin/hnav"
+  printf '0.1.20\n' > "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/VERSION"
+  printf 'voice-stub\n' > "$UPD_SRV/stage/hero-blood-0.1.20-linux-x86_64/share/voice/en-es-it-pt.tzf.gz"
+  tar -C "$UPD_SRV/stage" -czf "$UPD_SRV/hero-blood-0.1.20-linux-x86_64.tar.gz" "hero-blood-0.1.20-linux-x86_64"
+
+  printf '#!/bin/sh\necho "hphoto 0.1.20"\n' > "$UPD_SRV/photo/bin/hphoto"
+  printf '#!/bin/sh\necho "hphoto_ui 0.1.20"\n' > "$UPD_SRV/photo/bin/hphoto_ui"
+  chmod +x "$UPD_SRV/photo/bin/hphoto" "$UPD_SRV/photo/bin/hphoto_ui"
+  printf 'Apache-2.0\n' > "$UPD_SRV/photo/LICENSE"
+  printf '{"id":"photo","version":"0.1.20"}\n' > "$UPD_SRV/photo/app.json"
+  tar -C "$UPD_SRV/photo" -czf "$UPD_SRV/app-photo-0.1.20-linux-x86_64.tar.gz" bin LICENSE app.json
+
+  (cd "$UPD_SRV" && sha256sum hero-blood-0.1.20-linux-x86_64.tar.gz > SHA256SUMS.txt)
+  PHOTO_SHA="$(sha256sum "$UPD_SRV/app-photo-0.1.20-linux-x86_64.tar.gz" | awk '{print $1}')"
+  PHOTO_SZ="$(wc -c < "$UPD_SRV/app-photo-0.1.20-linux-x86_64.tar.gz" | tr -d '[:space:]')"
+
+  # Initial 0.1.15 installation
+  install -m 0755 "$LAUNCH_BIN" "$UPD_OPT/hero-blood-launch"
+  install -m 0755 "$LAUNCH_BIN" "$UPD_OPT/bin/hero-blood-launch"
+  printf '#!/bin/sh\necho "Blood OS v0.1.15"\n' > "$UPD_OPT/bin/hnav"
+  chmod +x "$UPD_OPT/bin/hnav"
+  printf '0.1.15\n' > "$UPD_OPT/VERSION"
+  printf 'voice-stub\n' > "$UPD_OPT/share/voice/en-es-it-pt.tzf.gz"
+  printf '#!/bin/sh\necho "hphoto_ui 0.1.15"\n' > "$ISO_HOME/hero/bin/hphoto_ui"
+  chmod +x "$ISO_HOME/hero/bin/hphoto_ui"
+  cat > "$ISO_HOME/.local/share/hero-blood/installed-apps.json" <<'EOF'
+{"schema_version":1,"apps":[{"id":"photo","name":"Blood Photo","category":"Creative","version":"0.1.15","bins":["hphoto","hphoto_ui"],"launch_bin":"hphoto_ui","sha256":"old"}]}
+EOF
+
+  UPD_PORT_FILE="$UPD_SRV/port"
+  python3 - "$UPD_SRV" "$UPD_PORT_FILE" <<'PY' &
+import functools, http.server, socketserver, sys
+dir_path, port_file = sys.argv[1:3]
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+handler = functools.partial(QuietHandler, directory=dir_path)
+with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+    with open(port_file, "w") as f:
+        f.write(str(httpd.server_address[1]))
+    httpd.serve_forever()
+PY
+  UPD_SRV_PID=$!
+  TEST_PIDS+=("$UPD_SRV_PID")
+  for _ in $(seq 1 40); do
+    [ -s "$UPD_PORT_FILE" ] && break
+    sleep 0.05
+  done
+  UPD_PORT="$(cat "$UPD_PORT_FILE")"
+  UPD_BASE_URL="http://127.0.0.1:${UPD_PORT}"
+
+  cat > "$UPD_SRV/apps-manifest.json" <<EOF
+{
+  "schema_version": 1,
+  "release_version": "0.1.20",
+  "base_url": "${UPD_BASE_URL}",
+  "apps": [
+    {
+      "id": "photo",
+      "name": "Blood Photo",
+      "category": "Creative",
+      "summary": "Photo editor",
+      "version": "0.1.20",
+      "bins": ["hphoto", "hphoto_ui"],
+      "launch_bin": "hphoto_ui",
+      "bundled_in_os": false,
+      "platforms": {
+        "linux_x86_64": {
+          "asset": "app-photo-0.1.20-linux-x86_64.tar.gz",
+          "url": "${UPD_BASE_URL}/app-photo-0.1.20-linux-x86_64.tar.gz",
+          "sha256": "${PHOTO_SHA}",
+          "size_bytes": ${PHOTO_SZ}
+        }
+      }
+    },
+    {
+      "id": "vector",
+      "name": "Blood Vector",
+      "category": "Creative",
+      "summary": "Vector editor",
+      "version": "0.1.20",
+      "bins": ["hvector", "hvector_ui"],
+      "launch_bin": "hvector_ui",
+      "bundled_in_os": false,
+      "platforms": {
+        "linux_x86_64": {
+          "asset": "app-vector-0.1.20-linux-x86_64.tar.gz",
+          "url": "${UPD_BASE_URL}/app-vector-0.1.20-linux-x86_64.tar.gz",
+          "sha256": "deadbeef",
+          "size_bytes": 100
+        }
+      }
+    }
+  ]
+}
+EOF
+
+  # 1) --no-apps skips Marketplace app refresh
+  iso_run BLOOD_BASE_URL="$UPD_BASE_URL" BLOOD_VERSION="v0.1.20" BLOOD_PORTABLE=1 \
+    "$UPD_OPT/hero-blood-launch" self-update --no-apps >/dev/null
+  test "$(cat "$UPD_OPT/VERSION")" = "0.1.20"
+  grep -q '0.1.15' <<<"$("$ISO_HOME/hero/bin/hphoto_ui")" || { echo "FAIL: --no-apps refreshed hphoto_ui unexpectedly" >&2; exit 1; }
+  echo "   PASS: self-update --no-apps upgraded core OS while skipping Marketplace apps"
+
+  # 2) Automatic refresh updates photo and warns cleanly if vector fails
+  printf '0.1.15\n' > "$UPD_OPT/VERSION"
+  cat > "$ISO_HOME/.local/share/hero-blood/installed-apps.json" <<'EOF'
+{"schema_version":1,"apps":[{"id":"photo","name":"Blood Photo","category":"Creative","version":"0.1.15","bins":["hphoto","hphoto_ui"],"launch_bin":"hphoto_ui","sha256":"old"},{"id":"vector","name":"Blood Vector","category":"Creative","version":"0.1.15","bins":["hvector","hvector_ui"],"launch_bin":"hvector_ui","sha256":"old"}]}
+EOF
+  UPD_OUT="$(iso_run BLOOD_BASE_URL="$UPD_BASE_URL" BLOOD_VERSION="v0.1.20" BLOOD_PORTABLE=1 \
+    "$UPD_OPT/hero-blood-launch" self-update 2>&1)"
+  grep -q "Refreshing 2 installed Marketplace app(s): photo vector" <<<"$UPD_OUT" || { echo "FAIL: missing refresh message:\n$UPD_OUT" >&2; exit 1; }
+  grep -q "Updated Blood OS to v0.1.20" <<<"$UPD_OUT" || { echo "FAIL: missing core update message:\n$UPD_OUT" >&2; exit 1; }
+  grep -q "WARN: failed to refresh Marketplace app 'vector'" <<<"$UPD_OUT" || { echo "FAIL: missing resilient warning for vector:\n$UPD_OUT" >&2; exit 1; }
+  grep -q 'hphoto_ui 0.1.20' <<<"$("$ISO_HOME/hero/bin/hphoto_ui")" || { echo "FAIL: hphoto_ui was not refreshed to 0.1.20" >&2; exit 1; }
+  grep -Eq '"version":[[:space:]]*"0\.1\.20"' "$ISO_HOME/hero/var/apps/installed.json" || { echo "FAIL: installed.json did not record photo 0.1.20" >&2; exit 1; }
+  grep -Eq '"version":[[:space:]]*"0\.1\.20"' "$ISO_HOME/.local/share/hero-blood/installed-apps.json" || { echo "FAIL: installed-apps.json did not sync photo 0.1.20" >&2; exit 1; }
+
+  kill "$UPD_SRV_PID" 2>/dev/null || true
+  echo "   PASS: self-update refreshed outdated Marketplace app (photo) and tolerated missing app (vector)"
+fi
+
 echo "7. Clean shutdown of isolated test services via run.sh --stop & host socket untouched check"
 iso_run OPENROUTER_API_KEY=should-be-scrubbed-before-stop bash "$RUN" --stop
 
