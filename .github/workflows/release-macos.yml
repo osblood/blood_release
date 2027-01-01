@@ -77,15 +77,15 @@ jobs:
           uname -m
           xcrun clang --version
 
-      - name: Install Blood 0.0.28
+      - name: Install Blood 0.0.29
         run: |
           set -euo pipefail
           curl -fsSL https://blood-lang.org/install.sh -o blood_install.sh
-          sh blood_install.sh --version 0.0.28
+          sh blood_install.sh --version 0.0.29
           rm -f blood_install.sh
           mkdir -p "$HOME/.local"
-          if [ -d "$HOME/.blood/toolchains/v0.0.28" ]; then
-            ln -sfn "$HOME/.blood/toolchains/v0.0.28" "$HOME/.local/blood"
+          if [ -d "$HOME/.blood/toolchains/v0.0.29" ]; then
+            ln -sfn "$HOME/.blood/toolchains/v0.0.29" "$HOME/.local/blood"
           else
             ln -sfn "$HOME/.blood/default" "$HOME/.local/blood"
           fi
@@ -134,7 +134,7 @@ jobs:
           for repo in blood_photo blood_vector blood_cad blood_film blood_music blood_video_director blood_whiteboard blood_code blood_db blood_embedder blood_indexer; do
             if [ -d "../$repo" ]; then
               echo "==> Best-effort build and install $repo"
-              make -C "../$repo" install || echo "WARN: optional macOS build failed for $repo (continuing)"
+              make -C "../$repo" install || make -C "../$repo" install || echo "WARN: optional macOS build failed for $repo (continuing)"
             fi
           done
           ls -lh "$HOME/hero/bin"

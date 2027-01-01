@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL      := /bin/bash
 
-VERSION    := 0.1.17
+VERSION    := 0.1.18
 DEB_ARCH   := amd64
 TAR_ARCH   := linux-x86_64
 
@@ -167,7 +167,7 @@ package-deb: ## Build Standard (hero-blood_$(VERSION)_amd64.deb) and Lite (hero-
 	    "Suggests: alsa-utils | pulseaudio-utils" \
 	    "Maintainer: Incubaid NV <opensource@ourworld.tf>" \
 	    "Description: $$summary" \
-	    " Self-contained local Hero workspace written in Blood 0.0.28 with zero" \
+	    " Self-contained local Hero workspace written in Blood 0.0.29 with zero" \
 	    " external Hero cloud dependencies. Includes Hero Navigator (hnav), Office" \
 	    " (hoffice), Business (hbiz/hbiz_ui), Foundry (hfoundry/hfoundry_ui)," \
 	    " Planner (hplanner/hplanner_ui), Communicator (hcommunicator/hchat), Lab" \
