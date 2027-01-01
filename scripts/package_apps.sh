@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.19}"
+VERSION="${VERSION:-0.1.20}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"
 DIST_DIR="${DIST_DIR:-$ROOT_DIR/dist}"
 STAGE_APPS="${STAGE_APPS:-$ROOT_DIR/target/stage-apps}"

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.1.19}"
+VERSION="${VERSION:-0.1.20}"
 VARIANT="${VARIANT:-all}"
 ALLOW_CROSS_MACOS="${ALLOW_CROSS_MACOS:-0}"
 BIN_DIR="${HERO_BIN:-${PATH_BIN:-$HOME/hero/bin}}"

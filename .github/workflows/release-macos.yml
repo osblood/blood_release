@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and upload macOS arm64 artifacts for (e.g. v0.1.19)"
+        description: "Release tag to build and upload macOS arm64 artifacts for (e.g. v0.1.20)"
         required: false
         type: string
 
